@@ -4,21 +4,22 @@ import { Button } from "@/components/ui/button";
 // Depoimentos demonstrativos: substituir pelos relatos reais das clientes.
 const TESTIMONIALS = [
   {
-    quote: "Entrei no salão e chorei antes mesmo da cerimônia. Cada arranjo estava exatamente como a gente tinha sonhado.",
-    name: "Camila R.",
-    role: "Noiva",
+    quote: "A Lu e a equipe cuidaram de cada detalhe com muito carinho. Consegui curtir a festa tranquila, sem me preocupar com nada, e a decoração ficou maravilhosa.",
+    name: "Fernanda Costa",
+    role: "Casamento",
   },
   {
-    quote: "Minha filha queria um cenário para fotos e ganhou uma festa inteira com a cara dela. As amigas não paravam de postar.",
-    name: "Patrícia M.",
+    quote: "Fechamos a decoração e a boate dos 15 anos da minha filha com eles e foi só elogio. A pista ficou cheia até o final, todo mundo perguntou quem tinha feito.",
+    name: "Renata Almeida",
     role: "Mãe de debutante",
   },
   {
-    quote: "Retirei o kit de manhã, montei em uma hora e a mesa ficou linda. Tudo conferido, limpo e fácil de transportar.",
-    name: "Juliana S.",
-    role: "Cliente Pegue e Monte",
+    quote: "Aluguei um kit para o aniversário do meu filho e adorei o capricho. Coube certinho no carro, as peças estavam bem limpinhas e foi super fácil de montar.",
+    name: "Mariana Souza",
+    role: "Pegue e Monte",
   },
 ];
+
 
 export function Testimonials({ instagram }: { instagram: string }) {
   return (
