@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { STORE_CONFIG } from "@/config/store.config";
+import * as storeConfigModule from "@/config/store.config";
+
+const rawModule = storeConfigModule as Record<string, any>;
+const storeConfig: Record<string, any> =
+  rawModule.STORE_CONFIG ?? rawModule.storeConfig ?? rawModule.default ?? rawModule;
+
+export const SPLASH_KEY = `splash_shown_${storeConfig.slug || "lu-art-fest"}`;
 
 interface SplashScreenProps {
   durationMs?: number;
@@ -12,9 +18,7 @@ export function SplashScreen({
   logoSrc = "/logo.png",
   onFinish,
 }: SplashScreenProps) {
-  const storeConfig = STORE_CONFIG as Record<string, any>;
   const storeName: string = storeConfig.name || "Lu Art Fest";
-  const storageKey = `splash_shown_${storeConfig.slug || "store"}`;
 
   const [currentSrc, setCurrentSrc] = useState<string>(
     storeConfig.logoUrl || storeConfig.logo || logoSrc
@@ -29,13 +33,13 @@ export function SplashScreen({
     try {
       if (
         typeof window !== "undefined" &&
-        window.sessionStorage.getItem(storageKey)
+        window.sessionStorage.getItem(SPLASH_KEY)
       ) {
         setShouldRender(false);
         onFinish?.();
         return;
       }
-      window.sessionStorage.setItem(storageKey, "true");
+      window.sessionStorage.setItem(SPLASH_KEY, "true");
     } catch {
       // Ignora falhas de storage em navegação privada restrita
     }
@@ -55,7 +59,7 @@ export function SplashScreen({
       window.clearTimeout(exitTimer);
       window.clearTimeout(finishTimer);
     };
-  }, [durationMs, onFinish, storageKey]);
+  }, [durationMs, onFinish]);
 
   if (!shouldRender) return null;
 
