@@ -18,7 +18,7 @@ export function SiteHeader() {
   const count = entries.length;
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-md">
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-border/70 bg-background/90 backdrop-blur-md">
       <div className="container-page flex h-[4.5rem] items-center justify-between gap-4">
         <Link to="/" hash="inicio" className="shrink-0" aria-label="Lu Art Fest — início">
           <img src="/logo.png" alt="Lu Art Fest — Festas e Decoração" width={900} height={513} className="h-14 w-auto" />

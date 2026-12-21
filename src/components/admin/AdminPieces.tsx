@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PIECE_CATEGORIES } from "@/config/store.config";
 import { piecesQuery, productsQuery } from "@/lib/queries";
+import { removeBackgroundFromFile } from "@/lib/removeBackground";
 import { formatPrice } from "@/lib/whatsapp";
 import { createPiece, deletePiece, removeImage, updatePiece, uploadImage } from "@/services/supabaseService";
 import type { PieceShape, RentalPiece, RentalPieceInput } from "@/types/catalog";
@@ -112,7 +113,9 @@ export function AdminPieces() {
   const { data: pieces = [], isLoading } = useQuery(piecesQuery);
   const [form, setForm] = useState<FormState | null>(null);
   const [toDelete, setToDelete] = useState<RentalPiece | null>(null);
+  const [autoRemoveBg, setAutoRemoveBg] = useState(true);
   const [removingBg, setRemovingBg] = useState(false);
+  const [removingStatus, setRemovingStatus] = useState("Removendo fundo…");
 
   const refresh = async () => {
     await Promise.all([
@@ -165,14 +168,16 @@ export function AdminPieces() {
   const handleRemoveBackground = async () => {
     if (!form?.image_url || removingBg) return;
     setRemovingBg(true);
+    setRemovingStatus("Removendo fundo…");
     try {
-      const { removeBackground } = await import("@imgly/background-removal");
-      const cutoutBlob = await removeBackground(form.image_url);
-      const pngFile = new File([cutoutBlob], "peca-sem-fundo.png", {
-        type: "image/png",
-        lastModified: Date.now(),
-      });
-      const uploadedUrl = await uploadImage(pngFile, "pecas");
+      const response = await fetch(form.image_url);
+      if (!response.ok) {
+        throw new Error(`Não foi possível baixar a foto atual (HTTP ${response.status}).`);
+      }
+      const sourceBlob = await response.blob();
+      const cutoutFile = await removeBackgroundFromFile(sourceBlob, `${form.name || "peca"}.png`);
+      setRemovingStatus("Enviando foto…");
+      const uploadedUrl = await uploadImage(cutoutFile, "pecas");
       setForm((prev) => {
         if (!prev) return prev;
         if (prev.image_url && prev.image_url !== prev.originalImage) {
@@ -183,11 +188,13 @@ export function AdminPieces() {
       toast.success("Fundo removido! Salve a peça para aplicar.");
     } catch (error) {
       console.error("[AdminPieces] removeBackground error:", error);
-      toast.error("Não foi possível remover o fundo automaticamente.", {
-        description: "Tente novamente ou envie uma imagem PNG já sem fundo.",
+      const message = error instanceof Error ? error.message : "Erro ao processar a imagem.";
+      toast.error("Não foi possível remover o fundo.", {
+        description: message,
       });
     } finally {
       setRemovingBg(false);
+      setRemovingStatus("Removendo fundo…");
     }
   };
 
@@ -309,10 +316,30 @@ export function AdminPieces() {
                     <Package className="size-7 text-mauve" />
                   )}
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2.5">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={autoRemoveBg}
+                      onChange={(e) => setAutoRemoveBg(e.target.checked)}
+                      className="size-4 cursor-pointer rounded-xs border-border accent-primary"
+                    />
+                    Remover fundo automaticamente ao enviar
+                  </label>
                   <ImageUpload
                     folder="pecas"
+                    disabled={removingBg || save.isPending}
                     label={form.image_url ? "Trocar foto" : "Enviar foto"}
+                    {...(autoRemoveBg
+                      ? {
+                          transformFile: async (file, setStatus) => {
+                            setStatus("Removendo fundo…");
+                            const cutout = await removeBackgroundFromFile(file, file.name);
+                            setStatus("Enviando foto…");
+                            return cutout;
+                          },
+                        }
+                      : {})}
                     onUploaded={([url]) => {
                       if (!url) return;
                       if (form.image_url && form.image_url !== form.originalImage) void removeImage(form.image_url);
@@ -332,11 +359,11 @@ export function AdminPieces() {
                       >
                         {removingBg ? (
                           <>
-                            <Loader2 className="size-3.5 animate-spin" /> Recortando fundo…
+                            <Loader2 className="size-3.5 animate-spin" /> {removingStatus}
                           </>
                         ) : (
                           <>
-                            <Sparkles className="size-3.5" /> Remover fundo automaticamente
+                            <Sparkles className="size-3.5" /> Remover fundo desta foto
                           </>
                         )}
                       </Button>
@@ -354,7 +381,7 @@ export function AdminPieces() {
                     </div>
                   )}
                   <p className="text-[0.7rem] leading-snug text-muted-foreground">
-                    Para melhor resultado no montador, use fotos sem fundo ou clique em “Remover fundo automaticamente”.
+                    As bordas transparentes extras são recortadas automaticamente para encaixe preciso no montador.
                   </p>
                 </div>
               </div>

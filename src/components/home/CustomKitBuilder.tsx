@@ -804,7 +804,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
                 setSelectedUid(null);
                 setConfirmClear(false);
               }}
-              className="relative mt-3 aspect-4/3 w-full select-none overflow-hidden rounded-md border border-border shadow-soft"
+              className="relative isolate z-0 mt-3 aspect-4/3 w-full select-none overflow-hidden rounded-md border border-border shadow-soft"
               style={{
                 background:
                   "radial-gradient(ellipse at 50% 25%, #FFFFFF 0%, #F7F1F0 58%, #EAE1DE 78%), linear-gradient(180deg, #FBF8F7 0%, #EFE8E6 78%, #DFD4CA 78.2%, #CDBBAE 100%)",
