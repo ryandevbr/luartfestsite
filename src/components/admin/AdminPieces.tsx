@@ -1,10 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Loader2, Package, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ImagePlus, Loader2, Package, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDelete, saveErrorMessage } from "@/components/admin/ConfirmDelete";
-import { ImageUpload } from "@/components/admin/ImageUpload";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,9 +13,17 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PIECE_CATEGORIES } from "@/config/store.config";
 import { piecesQuery, productsQuery } from "@/lib/queries";
-import { removeBackgroundFromFile } from "@/lib/removeBackground";
+import { removeSolidBackground } from "@/lib/removeBackground";
 import { formatPrice } from "@/lib/whatsapp";
-import { createPiece, deletePiece, removeImage, updatePiece, uploadImage } from "@/services/supabaseService";
+import {
+  ALLOWED_IMAGE_TYPES,
+  MAX_IMAGE_BYTES,
+  createPiece,
+  deletePiece,
+  removeImage,
+  updatePiece,
+  uploadImage,
+} from "@/services/supabaseService";
 import type { PieceShape, RentalPiece, RentalPieceInput } from "@/types/catalog";
 
 const SHAPE_OPTIONS: { value: PieceShape; label: string; widthPct: number; layerOrder: number }[] = [
@@ -44,6 +51,14 @@ const LAYER_OPTIONS = [
   { value: "30", label: "3. Mesas (Cilindros, Cubos e Escadinhas)" },
   { value: "40", label: "4. Sobre a mesa (Boleiras, Doceiras, Bandejas e Vasos)" },
 ] as const;
+
+const CHECKERBOARD_STYLE = {
+  backgroundColor: "#ffffff",
+  backgroundImage:
+    "linear-gradient(45deg, #e7dfe1 25%, transparent 25%), linear-gradient(-45deg, #e7dfe1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e7dfe1 75%), linear-gradient(-45deg, transparent 75%, #e7dfe1 75%)",
+  backgroundSize: "12px 12px",
+  backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
+} as const;
 
 function normalizeLayerValue(order: number | undefined | null): string {
   const n = Number(order);
@@ -113,9 +128,67 @@ export function AdminPieces() {
   const { data: pieces = [], isLoading } = useQuery(piecesQuery);
   const [form, setForm] = useState<FormState | null>(null);
   const [toDelete, setToDelete] = useState<RentalPiece | null>(null);
+
+  // Estado do recorte instantâneo em memória (sobe para o Storage apenas ao salvar)
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [autoRemoveBg, setAutoRemoveBg] = useState(true);
-  const [removingBg, setRemovingBg] = useState(false);
-  const [removingStatus, setRemovingStatus] = useState("Removendo fundo…");
+  const [tolerance, setTolerance] = useState(28);
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [processedFile, setProcessedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [processingCutout, setProcessingCutout] = useState(false);
+
+  const resetCutoutState = () => {
+    setSourceFile(null);
+    setProcessedFile(null);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setTolerance(28);
+    setProcessingCutout(false);
+  };
+
+  // Reprocessa o preview instantaneamente com debounce de 120ms ao mudar sensibilidade ou checkbox
+  useEffect(() => {
+    if (!sourceFile) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setProcessingCutout(true);
+      const run = async () => {
+        try {
+          const outFile = autoRemoveBg
+            ? await removeSolidBackground(sourceFile, tolerance, sourceFile.name)
+            : sourceFile;
+          if (cancelled) return;
+          const nextUrl = URL.createObjectURL(outFile);
+          setProcessedFile(outFile);
+          setPreviewUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return nextUrl;
+          });
+        } catch (error) {
+          if (cancelled) return;
+          const message = error instanceof Error ? error.message : "Erro ao processar a imagem.";
+          toast.error("Não foi possível recortar o fundo.", { description: message });
+        } finally {
+          if (!cancelled) setProcessingCutout(false);
+        }
+      };
+      void run();
+    }, 120);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [sourceFile, autoRemoveBg, tolerance]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   const refresh = async () => {
     await Promise.all([
@@ -127,13 +200,18 @@ export function AdminPieces() {
 
   const save = useMutation({
     mutationFn: async (f: FormState) => {
+      let finalImageUrl = f.image_url;
+      if (processedFile) {
+        finalImageUrl = await uploadImage(processedFile, "pecas");
+      }
+
       const unitPrice = parseMoney(f.unit_price);
       const widthPct = Math.min(60, Math.max(5, Math.round(f.default_width_pct || 9)));
       const layerOrder = Math.min(100, Math.max(1, Number.parseInt(f.layer_order, 10) || 40));
       const input: RentalPieceInput = {
         name: f.name.trim(),
         category: f.category,
-        image_url: f.image_url,
+        image_url: finalImageUrl,
         notes: f.notes.trim() || null,
         unit_price: Number.isFinite(unitPrice) && unitPrice >= 0 ? unitPrice : 0,
         builder_enabled: f.builder_enabled,
@@ -143,10 +221,13 @@ export function AdminPieces() {
       };
       if (f.id) await updatePiece(f.id, input);
       else await createPiece(input);
-      if (f.originalImage && f.originalImage !== f.image_url) await removeImage(f.originalImage);
+      if (f.originalImage && f.originalImage !== finalImageUrl) {
+        await removeImage(f.originalImage);
+      }
     },
     onSuccess: async () => {
       await refresh();
+      resetCutoutState();
       setForm(null);
       toast.success("Peça salva.");
     },
@@ -165,42 +246,43 @@ export function AdminPieces() {
     onError: (error) => toast.error(saveErrorMessage(error)),
   });
 
-  const handleRemoveBackground = async () => {
-    if (!form?.image_url || removingBg) return;
-    setRemovingBg(true);
-    setRemovingStatus("Removendo fundo…");
+  const handleSelectFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      toast.error("Formato não suportado.", { description: "Envie fotos em JPG, PNG ou WebP." });
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error("Arquivo muito grande.", { description: "A foto precisa ter no máximo 30 MB." });
+      return;
+    }
+    setSourceFile(file);
+  };
+
+  const handleCutoutExistingImage = async () => {
+    if (!form?.image_url || processingCutout) return;
+    setProcessingCutout(true);
     try {
       const response = await fetch(form.image_url);
       if (!response.ok) {
         throw new Error(`Não foi possível baixar a foto atual (HTTP ${response.status}).`);
       }
-      const sourceBlob = await response.blob();
-      const cutoutFile = await removeBackgroundFromFile(sourceBlob, `${form.name || "peca"}.png`);
-      setRemovingStatus("Enviando foto…");
-      const uploadedUrl = await uploadImage(cutoutFile, "pecas");
-      setForm((prev) => {
-        if (!prev) return prev;
-        if (prev.image_url && prev.image_url !== prev.originalImage) {
-          void removeImage(prev.image_url);
-        }
-        return { ...prev, image_url: uploadedUrl };
+      const blob = await response.blob();
+      const loadedFile = new File([blob], `${form.name || "peca"}.png`, {
+        type: blob.type || "image/png",
       });
-      toast.success("Fundo removido! Salve a peça para aplicar.");
+      setAutoRemoveBg(true);
+      setSourceFile(loadedFile);
     } catch (error) {
-      console.error("[AdminPieces] removeBackground error:", error);
-      const message = error instanceof Error ? error.message : "Erro ao processar a imagem.";
-      toast.error("Não foi possível remover o fundo.", {
-        description: message,
-      });
-    } finally {
-      setRemovingBg(false);
-      setRemovingStatus("Removendo fundo…");
+      setProcessingCutout(false);
+      const message = error instanceof Error ? error.message : "Erro ao carregar a foto atual.";
+      toast.error("Não foi possível carregar a foto para recorte.", { description: message });
     }
   };
 
   const closeForm = () => {
-    if (removingBg) return;
-    if (form && form.image_url && form.image_url !== form.originalImage) void removeImage(form.image_url);
+    if (save.isPending) return;
+    resetCutoutState();
     setForm(null);
   };
 
@@ -219,6 +301,8 @@ export function AdminPieces() {
     save.mutate(form);
   };
 
+  const activePreviewSrc = previewUrl ?? form?.image_url ?? null;
+
   return (
     <div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
@@ -228,7 +312,13 @@ export function AdminPieces() {
             Peças avulsas usadas nos kits prontos e no Montador Pegue e Monte.
           </p>
         </div>
-        <Button onClick={() => setForm(empty)}>
+        <Button
+          onClick={() => {
+            resetCutoutState();
+            setAutoRemoveBg(true);
+            setForm(empty);
+          }}
+        >
           <Plus /> Nova peça
         </Button>
       </div>
@@ -264,7 +354,9 @@ export function AdminPieces() {
                   variant="ghost"
                   size="icon"
                   aria-label={`Editar ${piece.name}`}
-                  onClick={() =>
+                  onClick={() => {
+                    resetCutoutState();
+                    setAutoRemoveBg(true);
                     setForm({
                       id: piece.id,
                       name: piece.name,
@@ -278,8 +370,8 @@ export function AdminPieces() {
                       layer_order: normalizeLayerValue(piece.layer_order),
                       layerTouched: true,
                       originalImage: piece.image_url ?? null,
-                    })
-                  }
+                    });
+                  }}
                 >
                   <Pencil />
                 </Button>
@@ -300,22 +392,23 @@ export function AdminPieces() {
               <DialogDescription>A foto, o valor unitário e a proporção são usados nos kits e no montador.</DialogDescription>
             </DialogHeader>
             <form onSubmit={submit} className="space-y-4">
-              <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-4">
+              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-4">
                 <div
-                  className="flex size-24 items-center justify-center overflow-hidden rounded-sm border border-border p-1"
-                  style={{
-                    backgroundImage:
-                      "linear-gradient(45deg, #f3ecee 25%, transparent 25%), linear-gradient(-45deg, #f3ecee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f3ecee 75%), linear-gradient(-45deg, transparent 75%, #f3ecee 75%)",
-                    backgroundSize: "12px 12px",
-                    backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
-                  }}
+                  className="relative flex size-[6.5rem] items-center justify-center overflow-hidden rounded-sm border border-border p-1.5"
+                  style={CHECKERBOARD_STYLE}
                 >
-                  {form.image_url ? (
-                    <img src={form.image_url} alt="Foto da peça" className="size-full object-contain" />
+                  {activePreviewSrc ? (
+                    <img src={activePreviewSrc} alt="Pré-visualização da peça" className="size-full object-contain" />
                   ) : (
                     <Package className="size-7 text-mauve" />
                   )}
+                  {processingCutout && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-surface/60">
+                      <Loader2 className="size-5 animate-spin text-primary" />
+                    </span>
+                  )}
                 </div>
+
                 <div className="space-y-2.5">
                   <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
                     <input
@@ -324,55 +417,83 @@ export function AdminPieces() {
                       onChange={(e) => setAutoRemoveBg(e.target.checked)}
                       className="size-4 cursor-pointer rounded-xs border-border accent-primary"
                     />
-                    Remover fundo automaticamente ao enviar
+                    Remover fundo claro/liso automaticamente
                   </label>
-                  <ImageUpload
-                    folder="pecas"
-                    disabled={removingBg || save.isPending}
-                    label={form.image_url ? "Trocar foto" : "Enviar foto"}
-                    {...(autoRemoveBg
-                      ? {
-                          transformFile: async (file, setStatus) => {
-                            setStatus("Removendo fundo…");
-                            const cutout = await removeBackgroundFromFile(file, file.name);
-                            setStatus("Enviando foto…");
-                            return cutout;
-                          },
-                        }
-                      : {})}
-                    onUploaded={([url]) => {
-                      if (!url) return;
-                      if (form.image_url && form.image_url !== form.originalImage) void removeImage(form.image_url);
-                      setForm({ ...form, image_url: url });
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={ALLOWED_IMAGE_TYPES.join(",")}
+                    className="sr-only"
+                    aria-label={activePreviewSrc ? "Trocar foto" : "Enviar foto"}
+                    onChange={(e) => {
+                      handleSelectFile(e.target.files?.[0]);
+                      e.target.value = "";
                     }}
-                    className="w-full"
                   />
-                  {form.image_url && (
+                  <button
+                    type="button"
+                    disabled={save.isPending}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-mauve/60 bg-background px-3 py-3.5 text-center text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-60"
+                  >
+                    <ImagePlus className="size-5" />
+                    {activePreviewSrc ? "Trocar foto" : "Selecionar foto da peça"}
+                  </button>
+
+                  {sourceFile && autoRemoveBg && (
+                    <div className="rounded-md border border-border bg-background/70 p-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <Label htmlFor="cutout-tolerance" className="text-xs">
+                          Sensibilidade do recorte
+                        </Label>
+                        <span className="font-mono text-[0.7rem] font-semibold text-primary">{tolerance}</span>
+                      </div>
+                      <input
+                        id="cutout-tolerance"
+                        type="range"
+                        min={5}
+                        max={75}
+                        step={1}
+                        value={tolerance}
+                        onChange={(e) => setTolerance(Number(e.target.value))}
+                        className="mt-1.5 w-full cursor-pointer accent-primary"
+                      />
+                      <div className="mt-0.5 flex justify-between text-[0.65rem] text-muted-foreground">
+                        <span>Suave (peça branca)</span>
+                        <span>Forte (fundo c/ sombra)</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {activePreviewSrc && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={removingBg || save.isPending}
-                        onClick={() => void handleRemoveBackground()}
-                        className="h-8 text-xs"
-                      >
-                        {removingBg ? (
-                          <>
-                            <Loader2 className="size-3.5 animate-spin" /> {removingStatus}
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="size-3.5" /> Remover fundo desta foto
-                          </>
-                        )}
-                      </Button>
+                      {!sourceFile && form.image_url && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={processingCutout || save.isPending}
+                          onClick={() => void handleCutoutExistingImage()}
+                          className="h-8 text-xs"
+                        >
+                          {processingCutout ? (
+                            <>
+                              <Loader2 className="size-3.5 animate-spin" /> Recortando…
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="size-3.5" /> Remover fundo
+                            </>
+                          )}
+                        </Button>
+                      )}
                       <button
                         type="button"
-                        disabled={removingBg}
+                        disabled={save.isPending}
                         className="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline disabled:opacity-50"
                         onClick={() => {
-                          if (form.image_url !== form.originalImage) void removeImage(form.image_url);
+                          resetCutoutState();
                           setForm({ ...form, image_url: null });
                         }}
                       >
@@ -380,8 +501,10 @@ export function AdminPieces() {
                       </button>
                     </div>
                   )}
+
                   <p className="text-[0.7rem] leading-snug text-muted-foreground">
-                    As bordas transparentes extras são recortadas automaticamente para encaixe preciso no montador.
+                    Funciona instantaneamente para fundos brancos ou lisos. Para fotos em ambiente com muitos objetos
+                    atrás, desmarque a opção ou envie um PNG já recortado.
                   </p>
                 </div>
               </div>
@@ -550,11 +673,11 @@ export function AdminPieces() {
                 <Textarea id="piece-notes" rows={3} maxLength={500} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="mt-1.5" />
               </div>
               <DialogFooter>
-                <Button type="button" variant="soft" onClick={closeForm} disabled={removingBg}>
+                <Button type="button" variant="soft" onClick={closeForm} disabled={save.isPending}>
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={save.isPending || removingBg}>
-                  {save.isPending ? "Salvando…" : "Salvar peça"}
+                <Button type="submit" disabled={save.isPending || processingCutout}>
+                  {save.isPending ? "Enviando e salvando…" : "Salvar peça"}
                 </Button>
               </DialogFooter>
             </form>
