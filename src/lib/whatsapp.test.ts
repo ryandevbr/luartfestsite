@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildBudgetMessage,
   buildCartMessage,
+  buildCustomKitMessage,
   buildKitMessage,
   effectivePrice,
   whatsappUrl,
@@ -69,5 +70,24 @@ describe("mensagens de WhatsApp", () => {
     expect(msg).toContain("*Data prevista:* 18/09/2027");
     expect(msg).toContain("*Cidade/Local:* Belo Horizonte");
     expect(msg).toContain("*Convidados (estimativa):* 150");
+  });
+
+  it("o montador personalizado lista tema, peças, total e link da imagem", () => {
+    const msg = buildCustomKitMessage({
+      themeName: "Jardim Encantado",
+      themePrice: 20,
+      date: "2027-05-10",
+      items: [
+        { name: "Painel Romano", quantity: 1, unitPrice: 80 },
+        { name: "Cilindro M", quantity: 2, unitPrice: 35 },
+      ],
+      snapshotUrl: "https://example.supabase.co/storage/v1/object/public/media/montagens/foto.png",
+    });
+    expect(msg).toContain("*Tema:* Jardim Encantado");
+    expect(msg).toContain("*Data do evento:* 10/05/2027");
+    expect(msg).toContain("• 1x Painel Romano —");
+    expect(msg).toContain("• 2x Cilindro M —");
+    expect(msg).toMatch(/Total estimado:\* R\$\s170,00/);
+    expect(msg).toContain("*Foto da montagem:* https://example.supabase.co/storage/v1/object/public/media/montagens/foto.png");
   });
 });

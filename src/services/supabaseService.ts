@@ -1,13 +1,16 @@
 // Acesso aos dados do catálogo. As leituras caem automaticamente nos dados locais
 // quando o banco de dados não está configurado ou não responde.
 import { storeConfig } from "@/config/store.config";
-import { localGallery, localPieces, localProducts } from "@/data/local-data";
+import { localGallery, localPieces, localProducts, localThemes } from "@/data/local-data";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import type {
   GalleryPhoto,
   GalleryPhotoInput,
   KitItem,
+  PegueMonteTheme,
+  PegueMonteThemeInput,
+  PieceShape,
   Product,
   ProductInput,
   RentalPiece,
@@ -51,6 +54,7 @@ export const localSettings: StoreSettings = {
   hero_title: storeConfig.texts.heroTitle,
   hero_subtitle: storeConfig.texts.heroSubtitle,
   hero_image_url: null,
+  builder_bg_url: null,
   service_images: null,
   service_info: storeConfig.texts.serviceInfo,
   service_hours: storeConfig.texts.serviceHours,
@@ -86,6 +90,28 @@ async function runRead<T>(label: string, fallback: T, read: () => Promise<T>): P
     console.error(`[catalog] Erro ao consultar ${label} no Supabase:`, error);
     throw error;
   }
+}
+
+const VALID_SHAPES: readonly PieceShape[] = [
+  "image",
+  "painel_romano",
+  "painel_redondo",
+  "cilindro_g",
+  "cilindro_m",
+  "cilindro_p",
+  "tapete",
+];
+
+function parsePieceShape(value: unknown): PieceShape {
+  return typeof value === "string" && VALID_SHAPES.includes(value as PieceShape)
+    ? (value as PieceShape)
+    : "image";
+}
+
+function parsePaletteColors(value: unknown): string[] {
+  if (!Array.isArray(value)) return ["#E5CFD2", "#9E7F85", "#5A323A"];
+  const colors = value.filter((c): c is string => typeof c === "string" && c.trim().length > 0);
+  return colors.length > 0 ? colors : ["#E5CFD2", "#9E7F85", "#5A323A"];
 }
 
 function parseServiceImages(value: unknown): Record<string, string> | null {
@@ -153,7 +179,7 @@ export function fetchPieces(): Promise<RentalPiece[]> {
   return runRead("acervo (rental_pieces)", localPieces, async () => {
     const { data, error } = await supabase
       .from("rental_pieces")
-      .select("id, name, category, image_url, notes")
+      .select("id, name, category, image_url, notes, unit_price, builder_enabled, piece_shape, default_width_pct, layer_order")
       .order("category", { ascending: true })
       .order("name", { ascending: true });
     if (error) {
@@ -161,8 +187,40 @@ export function fetchPieces(): Promise<RentalPiece[]> {
       throw error;
     }
     return (data ?? []).map((row) => ({
-      ...row,
+      id: row.id,
+      name: row.name,
+      category: row.category,
       image_url: row.image_url ? resolveMediaUrl(row.image_url) : null,
+      notes: row.notes,
+      unit_price: Number(row.unit_price ?? 0),
+      builder_enabled: row.builder_enabled ?? true,
+      piece_shape: parsePieceShape(row.piece_shape),
+      default_width_pct: Number(row.default_width_pct ?? 12),
+      layer_order: Number(row.layer_order ?? 40),
+    }));
+  });
+}
+
+export function fetchThemes(): Promise<PegueMonteTheme[]> {
+  return runRead("temas (pegue_monte_themes)", localThemes, async () => {
+    const { data, error } = await supabase
+      .from("pegue_monte_themes")
+      .select("id, name, category, panel_image_url, palette_colors, theme_price, active, sort_order")
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true });
+    if (error) {
+      console.error("[supabaseService] fetchThemes error:", error);
+      throw error;
+    }
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      category: row.category,
+      panel_image_url: row.panel_image_url ? resolveMediaUrl(row.panel_image_url) : null,
+      palette_colors: parsePaletteColors(row.palette_colors),
+      theme_price: Number(row.theme_price ?? 0),
+      active: row.active ?? true,
+      sort_order: Number(row.sort_order ?? 0),
     }));
   });
 }
@@ -190,7 +248,7 @@ export function fetchSettings(): Promise<StoreSettings> {
     const { data, error } = await supabase
       .from("store_settings")
       .select(
-        "whatsapp, instagram, hero_eyebrow, hero_title, hero_subtitle, hero_image_url, service_images, service_info, service_hours, service_area",
+        "whatsapp, instagram, hero_eyebrow, hero_title, hero_subtitle, hero_image_url, builder_bg_url, service_images, service_info, service_hours, service_area",
       )
       .eq("id", 1)
       .maybeSingle();
@@ -202,6 +260,7 @@ export function fetchSettings(): Promise<StoreSettings> {
     return {
       ...data,
       hero_image_url: data.hero_image_url ? resolveMediaUrl(data.hero_image_url) : null,
+      builder_bg_url: data.builder_bg_url ? resolveMediaUrl(data.builder_bg_url) : null,
       service_images: parseServiceImages(data.service_images),
     };
   });
@@ -245,6 +304,11 @@ function pieceRow(input: RentalPieceInput) {
     category: input.category,
     image_url: input.image_url ?? null,
     notes: input.notes ?? null,
+    unit_price: input.unit_price,
+    builder_enabled: input.builder_enabled,
+    piece_shape: input.piece_shape,
+    default_width_pct: input.default_width_pct,
+    layer_order: input.layer_order,
   };
 }
 
@@ -260,6 +324,33 @@ export async function updatePiece(id: string, input: RentalPieceInput): Promise<
 
 export async function deletePiece(id: string): Promise<void> {
   const { error } = await supabase.from("rental_pieces").delete().eq("id", id);
+  if (error) throw error;
+}
+
+function themeRow(input: PegueMonteThemeInput) {
+  return {
+    name: input.name,
+    category: input.category,
+    panel_image_url: input.panel_image_url ?? null,
+    palette_colors: input.palette_colors,
+    theme_price: input.theme_price,
+    active: input.active,
+    sort_order: input.sort_order,
+  };
+}
+
+export async function createTheme(input: PegueMonteThemeInput): Promise<void> {
+  const { error } = await supabase.from("pegue_monte_themes").insert(themeRow(input));
+  if (error) throw error;
+}
+
+export async function updateTheme(id: string, input: PegueMonteThemeInput): Promise<void> {
+  const { error } = await supabase.from("pegue_monte_themes").update(themeRow(input)).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteTheme(id: string): Promise<void> {
+  const { error } = await supabase.from("pegue_monte_themes").delete().eq("id", id);
   if (error) throw error;
 }
 
@@ -291,6 +382,7 @@ export async function saveSettings(input: StoreSettings): Promise<void> {
       hero_title: input.hero_title,
       hero_subtitle: input.hero_subtitle,
       hero_image_url: input.hero_image_url ?? null,
+      builder_bg_url: input.builder_bg_url ?? null,
       service_images: (cleanServiceImages ?? {}) as unknown as Json,
       service_info: input.service_info,
       service_hours: input.service_hours,
@@ -377,13 +469,16 @@ export async function optimizeImageForUpload(file: File): Promise<File> {
     const ctx = canvas.getContext("2d");
     if (!ctx) return file;
 
+    ctx.clearRect(0, 0, targetW, targetH);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     source.draw(ctx, targetW, targetH);
 
+    // Preserva o canal alfa de PNG/WebP: nunca converte imagens com transparência para JPEG.
+    const mayHaveAlpha = file.type === "image/png" || file.type === "image/webp";
     let blob = await canvasToBlob(canvas, "image/webp", IMAGE_QUALITY);
     if (!blob || blob.type !== "image/webp") {
-      blob = await canvasToBlob(canvas, "image/jpeg", IMAGE_QUALITY);
+      blob = await canvasToBlob(canvas, mayHaveAlpha ? "image/png" : "image/jpeg", IMAGE_QUALITY);
     }
     if (!blob || blob.size >= file.size) return file;
 
@@ -401,7 +496,10 @@ export async function optimizeImageForUpload(file: File): Promise<File> {
 }
 
 /** Envia uma foto para o bucket "media" e devolve a URL pública completa do Supabase Storage. */
-export async function uploadImage(file: File, folder: "kits" | "pecas" | "galeria" | "hero"): Promise<string> {
+export async function uploadImage(
+  file: File,
+  folder: "kits" | "pecas" | "galeria" | "hero" | "temas",
+): Promise<string> {
   if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
     throw new Error("Envie fotos em JPG, PNG ou WebP.");
   }
@@ -419,6 +517,20 @@ export async function uploadImage(file: File, folder: "kits" | "pecas" | "galeri
     .upload(path, readyFile, { contentType, cacheControl: "31536000" });
   if (error) {
     console.error("[supabaseService] uploadImage error:", error);
+    throw error;
+  }
+  const { data } = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
+
+/** Envia a imagem PNG gerada pelo montador interativo para `montagens/` e retorna a URL pública. */
+export async function uploadMontageSnapshot(blob: Blob): Promise<string> {
+  const path = `montagens/${Date.now()}-${crypto.randomUUID()}.png`;
+  const { error } = await supabase.storage
+    .from(MEDIA_BUCKET)
+    .upload(path, blob, { contentType: "image/png", cacheControl: "31536000" });
+  if (error) {
+    console.error("[supabaseService] uploadMontageSnapshot error:", error);
     throw error;
   }
   const { data } = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path);

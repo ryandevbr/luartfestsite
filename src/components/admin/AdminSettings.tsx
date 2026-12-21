@@ -13,7 +13,7 @@ import { settingsQuery } from "@/lib/queries";
 import { removeImage, saveSettings } from "@/services/supabaseService";
 import type { StoreSettings } from "@/types/catalog";
 
-type TextFieldKey = Exclude<keyof StoreSettings, "hero_image_url" | "service_images">;
+type TextFieldKey = Exclude<keyof StoreSettings, "hero_image_url" | "builder_bg_url" | "service_images">;
 
 const SERVICE_IMAGE_SLOTS = [
   { key: "casamentos", label: "Casamentos" },
@@ -31,6 +31,7 @@ export function AdminSettings() {
   const { data } = useQuery(settingsQuery);
   const [form, setForm] = useState<StoreSettings | null>(null);
   const [originalHeroImage, setOriginalHeroImage] = useState<string | null>(null);
+  const [originalBuilderBg, setOriginalBuilderBg] = useState<string | null>(null);
   const [originalServiceImages, setOriginalServiceImages] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -46,6 +47,7 @@ export function AdminSettings() {
         service_images: Object.keys(normalizedServiceImages).length > 0 ? normalizedServiceImages : null,
       });
       setOriginalHeroImage(data.hero_image_url ?? null);
+      setOriginalBuilderBg(data.builder_bg_url ?? null);
       setOriginalServiceImages({ ...(data.service_images ?? {}) });
     }
   }, [data, form]);
@@ -56,6 +58,9 @@ export function AdminSettings() {
       const removedUrls: string[] = [];
       if (originalHeroImage && originalHeroImage !== (next.hero_image_url ?? null)) {
         removedUrls.push(originalHeroImage);
+      }
+      if (originalBuilderBg && originalBuilderBg !== (next.builder_bg_url ?? null)) {
+        removedUrls.push(originalBuilderBg);
       }
       const nextMap = next.service_images ?? {};
       const activeServiceUrls = new Set(Object.values(nextMap).filter(Boolean));
@@ -69,6 +74,7 @@ export function AdminSettings() {
     },
     onSuccess: async (saved) => {
       setOriginalHeroImage(saved.hero_image_url ?? null);
+      setOriginalBuilderBg(saved.builder_bg_url ?? null);
       setOriginalServiceImages({ ...(saved.service_images ?? {}) });
       await qc.invalidateQueries({ queryKey: settingsQuery.queryKey });
       await router.invalidate();
@@ -119,6 +125,7 @@ export function AdminSettings() {
       whatsapp,
       instagram,
       hero_image_url: form.hero_image_url ?? null,
+      builder_bg_url: form.builder_bg_url ?? null,
       service_images: Object.keys(cleanServiceImages).length > 0 ? cleanServiceImages : null,
     };
     setForm(next);
@@ -180,6 +187,61 @@ export function AdminSettings() {
                     void removeImage(form.hero_image_url);
                   }
                   setForm({ ...form, hero_image_url: null });
+                }}
+              >
+                Remover imagem
+              </button>
+            )}
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset className="mt-10 max-w-2xl">
+        <legend className="eyebrow mb-4">Fundo do Montador Pegue e Monte (Parede e Chão)</legend>
+        <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+          {form.builder_bg_url ? (
+            <img
+              src={form.builder_bg_url}
+              alt="Pré-visualização do fundo do montador"
+              className="aspect-4/3 w-48 shrink-0 rounded-md border border-border object-cover"
+            />
+          ) : (
+            <div
+              className="flex aspect-4/3 w-48 shrink-0 items-center justify-center rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground"
+              style={{
+                background:
+                  "linear-gradient(180deg, #FBF8F8 0%, #EFE8E6 74%, #DDD2CA 74.5%, #D3C3B7 100%)",
+              }}
+            >
+              Estúdio padrão
+            </div>
+          )}
+
+          <div className="w-full max-w-xs space-y-2.5">
+            <ImageUpload
+              folder="hero"
+              label={form.builder_bg_url ? "Trocar imagem de fundo do palco" : "Enviar imagem de fundo do palco"}
+              onUploaded={([url]) => {
+                if (!url) return;
+                if (form.builder_bg_url && form.builder_bg_url !== originalBuilderBg) {
+                  void removeImage(form.builder_bg_url);
+                }
+                setForm({ ...form, builder_bg_url: url });
+              }}
+              className="w-full"
+            />
+            <p className="text-xs text-muted-foreground">
+              Recomendado: ambiente limpo 4:3 com parede clara e piso visível (ex.: 1600×1200px).
+            </p>
+            {form.builder_bg_url && (
+              <button
+                type="button"
+                className="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
+                onClick={() => {
+                  if (form.builder_bg_url && form.builder_bg_url !== originalBuilderBg) {
+                    void removeImage(form.builder_bg_url);
+                  }
+                  setForm({ ...form, builder_bg_url: null });
                 }}
               >
                 Remover imagem

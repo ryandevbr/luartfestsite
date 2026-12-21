@@ -6,6 +6,7 @@ import { useCart } from "@/hooks/use-cart";
 export const NAV_LINKS = [
   { label: "Início", hash: "inicio" },
   { label: "Pegue e Monte", hash: "pegue-e-monte" },
+  { label: "Monte seu Kit", hash: "monte-seu-kit" },
   { label: "Serviços", hash: "servicos" },
   { label: "Galeria", hash: "galeria" },
   { label: "Orçamento", hash: "orcamento" },

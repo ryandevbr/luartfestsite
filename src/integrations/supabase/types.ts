@@ -42,6 +42,43 @@ export type Database = {
         }
         Relationships: []
       }
+      pegue_monte_themes: {
+        Row: {
+          active: boolean
+          category: string
+          created_at: string
+          id: string
+          name: string
+          palette_colors: string[]
+          panel_image_url: string | null
+          sort_order: number
+          theme_price: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          category?: string
+          created_at?: string
+          id?: string
+          name: string
+          palette_colors?: string[]
+          panel_image_url?: string | null
+          sort_order?: number
+          theme_price?: number
+        }
+        Update: {
+          active?: boolean
+          category?: string
+          created_at?: string
+          id?: string
+          name?: string
+          palette_colors?: string[]
+          panel_image_url?: string | null
+          sort_order?: number
+          theme_price?: number
+        }
+        Relationships: []
+      }
       products: {
         Row: {
           category: string
@@ -90,34 +127,50 @@ export type Database = {
       }
       rental_pieces: {
         Row: {
+          builder_enabled: boolean
           category: string
           created_at: string
+          default_width_pct: number
           id: string
           image_url: string | null
+          layer_order: number
           name: string
           notes: string | null
+          piece_shape: string
+          unit_price: number
         }
         ComputedFields: never
         Insert: {
+          builder_enabled?: boolean
           category?: string
           created_at?: string
+          default_width_pct?: number
           id?: string
           image_url?: string | null
+          layer_order?: number
           name: string
           notes?: string | null
+          piece_shape?: string
+          unit_price?: number
         }
         Update: {
+          builder_enabled?: boolean
           category?: string
           created_at?: string
+          default_width_pct?: number
           id?: string
           image_url?: string | null
+          layer_order?: number
           name?: string
           notes?: string | null
+          piece_shape?: string
+          unit_price?: number
         }
         Relationships: []
       }
       store_settings: {
         Row: {
+          builder_bg_url: string | null
           hero_eyebrow: string
           hero_image_url: string | null
           hero_subtitle: string
@@ -133,6 +186,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          builder_bg_url?: string | null
           hero_eyebrow: string
           hero_image_url?: string | null
           hero_subtitle: string
@@ -147,6 +201,7 @@ export type Database = {
           whatsapp: string
         }
         Update: {
+          builder_bg_url?: string | null
           hero_eyebrow?: string
           hero_image_url?: string | null
           hero_subtitle?: string

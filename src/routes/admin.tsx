@@ -5,12 +5,13 @@ import { AdminKits } from "@/components/admin/AdminKits";
 import { AdminLogin } from "@/components/admin/AdminLogin";
 import { AdminPieces } from "@/components/admin/AdminPieces";
 import { AdminSettings } from "@/components/admin/AdminSettings";
+import { AdminThemes } from "@/components/admin/AdminThemes";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 
-const TABS = ["kits", "acervo", "galeria", "configuracoes"] as const;
+const TABS = ["kits", "acervo", "temas", "galeria", "configuracoes"] as const;
 type Tab = (typeof TABS)[number];
 
 export const Route = createFileRoute("/admin")({
@@ -101,11 +102,13 @@ function AdminPage() {
           <TabsList className="h-auto w-full justify-start overflow-x-auto bg-accent p-1">
             <TabsTrigger value="kits" className="px-4 py-2">Kits Pegue e Monte</TabsTrigger>
             <TabsTrigger value="acervo" className="px-4 py-2">Acervo de Peças</TabsTrigger>
+            <TabsTrigger value="temas" className="px-4 py-2">Temas Pegue e Monte</TabsTrigger>
             <TabsTrigger value="galeria" className="px-4 py-2">Galeria de Eventos</TabsTrigger>
             <TabsTrigger value="configuracoes" className="px-4 py-2">Configurações</TabsTrigger>
           </TabsList>
           <TabsContent value="kits" className="mt-8"><AdminKits /></TabsContent>
           <TabsContent value="acervo" className="mt-8"><AdminPieces /></TabsContent>
+          <TabsContent value="temas" className="mt-8"><AdminThemes /></TabsContent>
           <TabsContent value="galeria" className="mt-8"><AdminGallery /></TabsContent>
           <TabsContent value="configuracoes" className="mt-8"><AdminSettings /></TabsContent>
         </Tabs>

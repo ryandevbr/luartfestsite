@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 // Fallback de compatibilidade: redireciona URLs legadas /api/public/media/*
 // diretamente para a URL pública do bucket "media" no Supabase Storage.
-const SAFE_PATH = /^(kits|pecas|galeria|hero)\/[a-zA-Z0-9-]+\.[a-z0-9]{2,5}$/;
+const SAFE_PATH = /^(kits|pecas|galeria|hero|temas|montagens)\/[a-zA-Z0-9-]+\.[a-z0-9]{2,5}$/;
 
 export const Route = createFileRoute("/api/public/media/$")({
   server: {

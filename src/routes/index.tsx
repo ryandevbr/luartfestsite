@@ -6,13 +6,14 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { WhatsAppFab } from "@/components/WhatsAppFab";
 import { BudgetBuilder } from "@/components/home/BudgetBuilder";
 import { Catalog } from "@/components/home/Catalog";
+import { CustomKitBuilder } from "@/components/home/CustomKitBuilder";
 import { Gallery } from "@/components/home/Gallery";
 import { Hero } from "@/components/home/Hero";
 import { Services } from "@/components/home/Services";
 import { SoundSection } from "@/components/home/SoundSection";
 import { Testimonials } from "@/components/home/Testimonials";
 import { BudgetProvider } from "@/hooks/use-budget";
-import { galleryQuery, piecesQuery, productsQuery, settingsQuery } from "@/lib/queries";
+import { galleryQuery, piecesQuery, productsQuery, settingsQuery, themesQuery } from "@/lib/queries";
 
 const TITLE = "Lu Art Fest | Festas, Decoração, Cerimonial, Som & Pegue e Monte";
 const DESCRIPTION =
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/")({
       context.queryClient.ensureQueryData(piecesQuery),
       context.queryClient.ensureQueryData(galleryQuery),
       context.queryClient.ensureQueryData(settingsQuery),
+      context.queryClient.ensureQueryData(themesQuery),
     ]);
   },
   head: () => ({
@@ -58,6 +60,7 @@ function Index() {
   const { data: pieces } = useSuspenseQuery(piecesQuery);
   const { data: gallery } = useSuspenseQuery(galleryQuery);
   const { data: settings } = useSuspenseQuery(settingsQuery);
+  const { data: themes } = useSuspenseQuery(themesQuery);
 
   return (
     <BudgetProvider>
@@ -65,6 +68,7 @@ function Index() {
       <main>
         <Hero settings={settings} />
         <Catalog products={products} pieces={pieces} phone={settings.whatsapp} />
+        <CustomKitBuilder pieces={pieces} themes={themes} settings={settings} phone={settings.whatsapp} />
         <Services gallery={gallery} settings={settings} />
         <SoundSection gallery={gallery} settings={settings} />
         <BudgetBuilder phone={settings.whatsapp} />

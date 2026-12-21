@@ -100,3 +100,42 @@ export function buildBudgetMessage(b: BudgetRequest): string {
 export function buildGalleryMessage(title: string, category: string): string {
   return `Olá, Lu Art Fest! Vi a foto "${title}" (${category}) na galeria do site e quero um projeto nesse estilo. Podemos conversar?`;
 }
+
+export interface CustomKitLine {
+  name: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface CustomKitRequest {
+  themeName: string;
+  themePrice: number;
+  date: string;
+  items: CustomKitLine[];
+  snapshotUrl?: string | null;
+}
+
+export function buildCustomKitMessage(req: CustomKitRequest): string {
+  const piecesTotal = req.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const total = piecesTotal + (req.themePrice > 0 ? req.themePrice : 0);
+
+  const lines = [
+    "Olá, Lu Art Fest! Montei um Pegue e Monte personalizado no site e gostaria de verificar a disponibilidade:",
+    "",
+    `*Tema:* ${req.themeName}${req.themePrice > 0 ? ` (+${formatPrice(req.themePrice)})` : ""}`,
+    `*Data do evento:* ${req.date ? formatDate(req.date) : "a definir"}`,
+    "",
+    "*Peças escolhidas:*",
+    ...req.items.map(
+      (item) => `• ${item.quantity}x ${item.name} — ${formatPrice(item.unitPrice * item.quantity)}`,
+    ),
+    "",
+    `*Total estimado:* ${formatPrice(total)}`,
+  ];
+
+  if (req.snapshotUrl) {
+    lines.push("", `*Foto da montagem:* ${req.snapshotUrl}`);
+  }
+
+  return lines.join("\n");
+}

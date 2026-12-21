@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { ALLOWED_IMAGE_TYPES, uploadImage } from "@/services/supabaseService";
 
 interface Props {
-  folder: "kits" | "pecas" | "galeria" | "hero";
+  folder: "kits" | "pecas" | "galeria" | "hero" | "temas";
   multiple?: boolean;
   label: string;
   onUploaded: (urls: string[]) => void;

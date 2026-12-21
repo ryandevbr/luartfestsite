@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { getRouteApi } from "@tanstack/react-router";
-import { CalendarDays, MessageCircle, PackageCheck, Undo2 } from "lucide-react";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { ArrowDownRight, CalendarDays, MessageCircle, PackageCheck, Undo2 } from "lucide-react";
 import { FilterTabs } from "@/components/home/FilterTabs";
 import { KitCard } from "@/components/home/KitCard";
 import { KitDetailDialog } from "@/components/home/KitDetailDialog";
@@ -54,12 +54,21 @@ export function Catalog({ products, pieces, phone }: Props) {
   return (
     <section id="pegue-e-monte" className="bg-surface py-20 md:py-28">
       <div className="container-page">
-        <div className="max-w-2xl">
-          <p className="eyebrow">Locação Pegue e Monte</p>
-          <h2 className="mt-4 text-4xl leading-tight sm:text-5xl">Kits prontos para você montar a festa em casa</h2>
-          <p className="mt-4 text-muted-foreground">
-            Escolha o tema, confira peça por peça o que vem no kit e consulte a data direto no WhatsApp.
-          </p>
+        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+          <div className="max-w-2xl">
+            <p className="eyebrow">Locação Pegue e Monte</p>
+            <h2 className="mt-4 text-4xl leading-tight sm:text-5xl">Kits prontos para você montar a festa em casa</h2>
+            <p className="mt-4 text-muted-foreground">
+              Escolha o tema, confira peça por peça o que vem no kit e consulte a data direto no WhatsApp.
+            </p>
+          </div>
+          <Link
+            to="/"
+            hash="monte-seu-kit"
+            className="inline-flex shrink-0 items-center gap-1.5 self-start border-b border-primary/40 pb-1 text-sm font-medium text-primary transition-colors hover:border-primary md:self-end"
+          >
+            Ou monte do seu jeito <ArrowDownRight className="size-4" />
+          </Link>
         </div>
 
         <FilterTabs

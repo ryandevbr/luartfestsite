@@ -1,10 +1,36 @@
-/** Peça avulsa do acervo, reutilizável em vários kits. */
+export type PieceShape =
+  | "image"
+  | "painel_romano"
+  | "painel_redondo"
+  | "cilindro_g"
+  | "cilindro_m"
+  | "cilindro_p"
+  | "tapete";
+
+/** Peça avulsa do acervo, reutilizável em vários kits e no montador interativo. */
 export interface RentalPiece {
   id: string;
   name: string;
   category: string;
   image_url?: string | null;
   notes?: string | null;
+  unit_price: number;
+  builder_enabled: boolean;
+  piece_shape: PieceShape;
+  default_width_pct: number;
+  layer_order: number;
+}
+
+/** Tema disponível no Montador Interativo Pegue e Monte. */
+export interface PegueMonteTheme {
+  id: string;
+  name: string;
+  category: string;
+  panel_image_url?: string | null;
+  palette_colors: string[];
+  theme_price: number;
+  active: boolean;
+  sort_order: number;
 }
 
 /** Item incluso em um kit: referência a uma peça do acervo + quantidade. */
@@ -46,6 +72,7 @@ export interface StoreSettings {
   hero_title: string;
   hero_subtitle: string;
   hero_image_url?: string | null;
+  builder_bg_url?: string | null;
   service_images?: Record<string, string> | null;
   service_info: string;
   service_hours: string;
@@ -55,3 +82,4 @@ export interface StoreSettings {
 export type ProductInput = Omit<Product, "id">;
 export type RentalPieceInput = Omit<RentalPiece, "id">;
 export type GalleryPhotoInput = Omit<GalleryPhoto, "id">;
+export type PegueMonteThemeInput = Omit<PegueMonteTheme, "id">;

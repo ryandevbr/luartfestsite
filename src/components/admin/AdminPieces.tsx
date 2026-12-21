@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Package, Pencil, Plus, Trash2 } from "lucide-react";
+import { Loader2, Package, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDelete, saveErrorMessage } from "@/components/admin/ConfirmDelete";
 import { ImageUpload } from "@/components/admin/ImageUpload";
@@ -10,11 +10,63 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PIECE_CATEGORIES } from "@/config/store.config";
 import { piecesQuery, productsQuery } from "@/lib/queries";
-import { createPiece, deletePiece, removeImage, updatePiece } from "@/services/supabaseService";
-import type { RentalPiece, RentalPieceInput } from "@/types/catalog";
+import { formatPrice } from "@/lib/whatsapp";
+import { createPiece, deletePiece, removeImage, updatePiece, uploadImage } from "@/services/supabaseService";
+import type { PieceShape, RentalPiece, RentalPieceInput } from "@/types/catalog";
+
+const SHAPE_OPTIONS: { value: PieceShape; label: string; widthPct: number; layerOrder: number }[] = [
+  { value: "image", label: "Imagem da peça (PNG/Foto)", widthPct: 9, layerOrder: 40 },
+  { value: "painel_romano", label: "Painel Romano / Arco", widthPct: 30, layerOrder: 20 },
+  { value: "painel_redondo", label: "Painel Redondo", widthPct: 34, layerOrder: 20 },
+  { value: "cilindro_g", label: "Cilindro Grande (G)", widthPct: 17, layerOrder: 30 },
+  { value: "cilindro_m", label: "Cilindro Médio (M)", widthPct: 14, layerOrder: 32 },
+  { value: "cilindro_p", label: "Cilindro Pequeno (P)", widthPct: 11, layerOrder: 34 },
+  { value: "tapete", label: "Tapete", widthPct: 50, layerOrder: 10 },
+];
+
+const WIDTH_PRESETS = [
+  { label: "Bandeja / Boleira (9%)", value: 9 },
+  { label: "Cilindro P (11%)", value: 11 },
+  { label: "Cilindro M / Escada (14%)", value: 14 },
+  { label: "Cilindro G / Cubo (17%)", value: 17 },
+  { label: "Painel / Arco (30%)", value: 30 },
+  { label: "Tapete (50%)", value: 50 },
+] as const;
+
+const LAYER_OPTIONS = [
+  { value: "10", label: "1. Chão (Tapetes)" },
+  { value: "20", label: "2. Fundo (Painéis e Arcos)" },
+  { value: "30", label: "3. Mesas (Cilindros, Cubos e Escadinhas)" },
+  { value: "40", label: "4. Sobre a mesa (Boleiras, Doceiras, Bandejas e Vasos)" },
+] as const;
+
+function normalizeLayerValue(order: number | undefined | null): string {
+  const n = Number(order);
+  if (!Number.isFinite(n) || n <= 0) return "40";
+  if (n <= 15) return "10";
+  if (n <= 25) return "20";
+  if (n <= 35) return "30";
+  return "40";
+}
+
+function suggestLayerOrder(name: string, category: string, shape: PieceShape): string {
+  if (shape === "tapete") return "10";
+  if (shape === "painel_romano" || shape === "painel_redondo") return "20";
+  if (shape === "cilindro_g" || shape === "cilindro_m" || shape === "cilindro_p") return "30";
+
+  const text = `${category} ${name}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (/\btapete/.test(text)) return "10";
+  if (/\b(painel|paineis|arco|romano|fundo|cortina|muro)/.test(text)) return "20";
+  if (/\b(cilindro|mesa|cubo|escada|escadinha|aparador|trio)/.test(text)) return "30";
+  return "40";
+}
 
 interface FormState {
   id: string | null;
@@ -22,10 +74,37 @@ interface FormState {
   category: string;
   image_url: string | null;
   notes: string;
+  unit_price: string;
+  builder_enabled: boolean;
+  piece_shape: PieceShape;
+  default_width_pct: number;
+  layer_order: string;
+  layerTouched: boolean;
   originalImage: string | null;
 }
 
-const empty: FormState = { id: null, name: "", category: PIECE_CATEGORIES[0], image_url: null, notes: "", originalImage: null };
+const empty: FormState = {
+  id: null,
+  name: "",
+  category: PIECE_CATEGORIES[0],
+  image_url: null,
+  notes: "",
+  unit_price: "0",
+  builder_enabled: true,
+  piece_shape: "image",
+  default_width_pct: 9,
+  layer_order: "20",
+  layerTouched: false,
+  originalImage: null,
+};
+
+const parseMoney = (value: string): number => {
+  const cleaned = value.trim();
+  if (!cleaned) return 0;
+  return /,/.test(cleaned)
+    ? Number(cleaned.replace(/\./g, "").replace(",", "."))
+    : Number(cleaned);
+};
 
 export function AdminPieces() {
   const qc = useQueryClient();
@@ -33,6 +112,7 @@ export function AdminPieces() {
   const { data: pieces = [], isLoading } = useQuery(piecesQuery);
   const [form, setForm] = useState<FormState | null>(null);
   const [toDelete, setToDelete] = useState<RentalPiece | null>(null);
+  const [removingBg, setRemovingBg] = useState(false);
 
   const refresh = async () => {
     await Promise.all([
@@ -44,7 +124,20 @@ export function AdminPieces() {
 
   const save = useMutation({
     mutationFn: async (f: FormState) => {
-      const input: RentalPieceInput = { name: f.name.trim(), category: f.category, image_url: f.image_url, notes: f.notes.trim() || null };
+      const unitPrice = parseMoney(f.unit_price);
+      const widthPct = Math.min(60, Math.max(5, Math.round(f.default_width_pct || 9)));
+      const layerOrder = Math.min(100, Math.max(1, Number.parseInt(f.layer_order, 10) || 40));
+      const input: RentalPieceInput = {
+        name: f.name.trim(),
+        category: f.category,
+        image_url: f.image_url,
+        notes: f.notes.trim() || null,
+        unit_price: Number.isFinite(unitPrice) && unitPrice >= 0 ? unitPrice : 0,
+        builder_enabled: f.builder_enabled,
+        piece_shape: f.piece_shape,
+        default_width_pct: widthPct,
+        layer_order: layerOrder,
+      };
       if (f.id) await updatePiece(f.id, input);
       else await createPiece(input);
       if (f.originalImage && f.originalImage !== f.image_url) await removeImage(f.originalImage);
@@ -69,7 +162,37 @@ export function AdminPieces() {
     onError: (error) => toast.error(saveErrorMessage(error)),
   });
 
+  const handleRemoveBackground = async () => {
+    if (!form?.image_url || removingBg) return;
+    setRemovingBg(true);
+    try {
+      const { removeBackground } = await import("@imgly/background-removal");
+      const cutoutBlob = await removeBackground(form.image_url);
+      const pngFile = new File([cutoutBlob], "peca-sem-fundo.png", {
+        type: "image/png",
+        lastModified: Date.now(),
+      });
+      const uploadedUrl = await uploadImage(pngFile, "pecas");
+      setForm((prev) => {
+        if (!prev) return prev;
+        if (prev.image_url && prev.image_url !== prev.originalImage) {
+          void removeImage(prev.image_url);
+        }
+        return { ...prev, image_url: uploadedUrl };
+      });
+      toast.success("Fundo removido! Salve a peça para aplicar.");
+    } catch (error) {
+      console.error("[AdminPieces] removeBackground error:", error);
+      toast.error("Não foi possível remover o fundo automaticamente.", {
+        description: "Tente novamente ou envie uma imagem PNG já sem fundo.",
+      });
+    } finally {
+      setRemovingBg(false);
+    }
+  };
+
   const closeForm = () => {
+    if (removingBg) return;
     if (form && form.image_url && form.image_url !== form.originalImage) void removeImage(form.image_url);
     setForm(null);
   };
@@ -81,6 +204,11 @@ export function AdminPieces() {
       toast.error("Informe o nome da peça.");
       return;
     }
+    const price = parseMoney(form.unit_price);
+    if (!Number.isFinite(price) || price < 0) {
+      toast.error("Informe um valor unitário válido (ou 0).");
+      return;
+    }
     save.mutate(form);
   };
 
@@ -89,7 +217,9 @@ export function AdminPieces() {
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
         <div className="min-w-0">
           <h2 className="text-3xl">Acervo de peças</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Peças avulsas que você combina para montar os kits.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Peças avulsas usadas nos kits prontos e no Montador Pegue e Monte.
+          </p>
         </div>
         <Button onClick={() => setForm(empty)}>
           <Plus /> Nova peça
@@ -112,14 +242,37 @@ export function AdminPieces() {
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{piece.name}</p>
                 <p className="text-xs text-mauve">{piece.category}</p>
-                <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{piece.notes}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-medium text-primary">{formatPrice(piece.unit_price)}</span>
+                  {piece.builder_enabled && (
+                    <span className="rounded-full bg-accent px-2 py-0.5 text-[0.65rem] font-medium text-primary">
+                      No montador · {piece.default_width_pct}%
+                    </span>
+                  )}
+                </div>
+                {piece.notes && <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{piece.notes}</p>}
               </div>
               <div className="flex flex-col gap-1">
                 <Button
                   variant="ghost"
                   size="icon"
                   aria-label={`Editar ${piece.name}`}
-                  onClick={() => setForm({ id: piece.id, name: piece.name, category: piece.category, image_url: piece.image_url ?? null, notes: piece.notes ?? "", originalImage: piece.image_url ?? null })}
+                  onClick={() =>
+                    setForm({
+                      id: piece.id,
+                      name: piece.name,
+                      category: piece.category,
+                      image_url: piece.image_url ?? null,
+                      notes: piece.notes ?? "",
+                      unit_price: String(piece.unit_price ?? 0),
+                      builder_enabled: piece.builder_enabled ?? true,
+                      piece_shape: piece.piece_shape ?? "image",
+                      default_width_pct: Math.min(60, Math.max(5, piece.default_width_pct ?? 9)),
+                      layer_order: normalizeLayerValue(piece.layer_order),
+                      layerTouched: true,
+                      originalImage: piece.image_url ?? null,
+                    })
+                  }
                 >
                   <Pencil />
                 </Button>
@@ -137,12 +290,24 @@ export function AdminPieces() {
           <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle className="font-display text-2xl text-primary">{form.id ? "Editar peça" : "Nova peça"}</DialogTitle>
-              <DialogDescription>A foto e as medidas aparecem no botão (?) dentro dos kits.</DialogDescription>
+              <DialogDescription>A foto, o valor unitário e a proporção são usados nos kits e no montador.</DialogDescription>
             </DialogHeader>
             <form onSubmit={submit} className="space-y-4">
-              <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-4">
-                <div className="flex size-24 items-center justify-center overflow-hidden rounded-sm border border-border bg-surface">
-                  {form.image_url ? <img src={form.image_url} alt="Foto da peça" className="size-full object-contain" /> : <Package className="size-7 text-mauve" />}
+              <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-4">
+                <div
+                  className="flex size-24 items-center justify-center overflow-hidden rounded-sm border border-border p-1"
+                  style={{
+                    backgroundImage:
+                      "linear-gradient(45deg, #f3ecee 25%, transparent 25%), linear-gradient(-45deg, #f3ecee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f3ecee 75%), linear-gradient(-45deg, transparent 75%, #f3ecee 75%)",
+                    backgroundSize: "12px 12px",
+                    backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
+                  }}
+                >
+                  {form.image_url ? (
+                    <img src={form.image_url} alt="Foto da peça" className="size-full object-contain" />
+                  ) : (
+                    <Package className="size-7 text-mauve" />
+                  )}
                 </div>
                 <div className="space-y-2">
                   <ImageUpload
@@ -156,47 +321,212 @@ export function AdminPieces() {
                     className="w-full"
                   />
                   {form.image_url && (
-                    <button
-                      type="button"
-                      className="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline"
-                      onClick={() => {
-                        if (form.image_url !== form.originalImage) void removeImage(form.image_url);
-                        setForm({ ...form, image_url: null });
-                      }}
-                    >
-                      Remover foto
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={removingBg || save.isPending}
+                        onClick={() => void handleRemoveBackground()}
+                        className="h-8 text-xs"
+                      >
+                        {removingBg ? (
+                          <>
+                            <Loader2 className="size-3.5 animate-spin" /> Recortando fundo…
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="size-3.5" /> Remover fundo automaticamente
+                          </>
+                        )}
+                      </Button>
+                      <button
+                        type="button"
+                        disabled={removingBg}
+                        className="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline disabled:opacity-50"
+                        onClick={() => {
+                          if (form.image_url !== form.originalImage) void removeImage(form.image_url);
+                          setForm({ ...form, image_url: null });
+                        }}
+                      >
+                        Remover foto
+                      </button>
+                    </div>
                   )}
+                  <p className="text-[0.7rem] leading-snug text-muted-foreground">
+                    Para melhor resultado no montador, use fotos sem fundo ou clique em “Remover fundo automaticamente”.
+                  </p>
                 </div>
               </div>
+
               <div>
                 <Label htmlFor="piece-name">Nome</Label>
-                <Input id="piece-name" required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1.5" />
+                <Input
+                  id="piece-name"
+                  required
+                  maxLength={120}
+                  value={form.name}
+                  onChange={(e) => {
+                    const name = e.target.value;
+                    setForm({
+                      ...form,
+                      name,
+                      layer_order: form.layerTouched
+                        ? form.layer_order
+                        : suggestLayerOrder(name, form.category, form.piece_shape),
+                    });
+                  }}
+                  className="mt-1.5"
+                />
               </div>
-              <div>
-                <Label htmlFor="piece-category">Categoria</Label>
-                <Select value={form.category} onValueChange={(category) => setForm({ ...form, category })}>
-                  <SelectTrigger id="piece-category" className="mt-1.5">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PIECE_CATEGORIES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="piece-category">Categoria</Label>
+                  <Select
+                    value={form.category}
+                    onValueChange={(category) =>
+                      setForm({
+                        ...form,
+                        category,
+                        layer_order: form.layerTouched
+                          ? form.layer_order
+                          : suggestLayerOrder(form.name, category, form.piece_shape),
+                      })
+                    }
+                  >
+                    <SelectTrigger id="piece-category" className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PIECE_CATEGORIES.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="piece-price">Valor unitário no montador (R$)</Label>
+                  <Input
+                    id="piece-price"
+                    inputMode="decimal"
+                    placeholder="25,00"
+                    value={form.unit_price}
+                    onChange={(e) => setForm({ ...form, unit_price: e.target.value })}
+                    className="mt-1.5"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-4 rounded-md border border-border bg-background/60 p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <Label htmlFor="piece-builder" className="cursor-pointer">Exibir no Montador</Label>
+                    <p className="text-xs text-muted-foreground">Permite que clientes adicionem esta peça na montagem interativa.</p>
+                  </div>
+                  <Switch
+                    id="piece-builder"
+                    checked={form.builder_enabled}
+                    onCheckedChange={(builder_enabled) => setForm({ ...form, builder_enabled })}
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="piece-shape">Formato visual no palco</Label>
+                  <Select
+                    value={form.piece_shape}
+                    onValueChange={(value) => {
+                      const shape = value as PieceShape;
+                      const preset = SHAPE_OPTIONS.find((o) => o.value === shape);
+                      setForm({
+                        ...form,
+                        piece_shape: shape,
+                        default_width_pct: preset?.widthPct ?? 9,
+                        layer_order: normalizeLayerValue(preset?.layerOrder ?? 40),
+                      });
+                    }}
+                  >
+                    <SelectTrigger id="piece-shape" className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SHAPE_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Tamanho proporcional no palco (visível) */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="piece-width-range">Tamanho no palco (%)</Label>
+                    <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold tabular-nums text-primary">
+                      {form.default_width_pct}%
+                    </span>
+                  </div>
+                  <input
+                    id="piece-width-range"
+                    type="range"
+                    min={5}
+                    max={60}
+                    step={1}
+                    value={form.default_width_pct}
+                    onChange={(e) => setForm({ ...form, default_width_pct: Number(e.target.value) })}
+                    className="w-full cursor-pointer accent-primary"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {WIDTH_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setForm({ ...form, default_width_pct: preset.value })}
+                        className={`cursor-pointer rounded-full border px-2.5 py-1 text-[0.7rem] font-medium transition-colors ${
+                          form.default_width_pct === preset.value
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-surface text-foreground hover:border-primary/60"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </div>
+                </div>
+
+                <div>
+                  <Label htmlFor="piece-layer">Posição na pilha (camada no montador)</Label>
+                  <Select
+                    value={form.layer_order}
+                    onValueChange={(layer_order) => setForm({ ...form, layer_order, layerTouched: true })}
+                  >
+                    <SelectTrigger id="piece-layer" className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LAYER_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
+
               <div>
                 <Label htmlFor="piece-notes">Medidas e observações</Label>
                 <Textarea id="piece-notes" rows={3} maxLength={500} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="mt-1.5" />
               </div>
               <DialogFooter>
-                <Button type="button" variant="soft" onClick={closeForm}>
+                <Button type="button" variant="soft" onClick={closeForm} disabled={removingBg}>
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={save.isPending}>
+                <Button type="submit" disabled={save.isPending || removingBg}>
                   {save.isPending ? "Salvando…" : "Salvar peça"}
                 </Button>
               </DialogFooter>
