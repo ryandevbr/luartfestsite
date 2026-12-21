@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Minus, Package, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Minus, Package, Pencil, Plus, Star, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDelete, saveErrorMessage } from "@/components/admin/ConfirmDelete";
 import { ImageUpload } from "@/components/admin/ImageUpload";
@@ -193,6 +193,17 @@ export function AdminKits() {
     onError: (error) => toast.error(saveErrorMessage(error)),
   });
 
+  const moveImage = (from: number, to: number) => {
+    setForm((prev) => {
+      if (!prev || to < 0 || to >= prev.images.length) return prev;
+      const next = [...prev.images];
+      const [moved] = next.splice(from, 1);
+      if (!moved) return prev;
+      next.splice(to, 0, moved);
+      return { ...prev, images: next };
+    });
+  };
+
   const closeForm = () => {
     if (form) form.images.filter((url) => !form.originalImages.includes(url)).forEach((url) => void removeImage(url));
     setForm(null);
@@ -352,10 +363,49 @@ export function AdminKits() {
                       >
                         <X className="size-3.5" />
                       </button>
+                      {form.images.length > 1 && (
+                        <div className="absolute inset-x-1 bottom-1 flex justify-between">
+                          <button
+                            type="button"
+                            disabled={index === 0}
+                            aria-label={`Mover foto ${index + 1} para a esquerda`}
+                            title="Mover para a esquerda"
+                            onClick={() => moveImage(index, index - 1)}
+                            className="flex size-6 cursor-pointer items-center justify-center rounded-full bg-surface/90 text-primary hover:bg-surface disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            <ChevronLeft className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === form.images.length - 1}
+                            aria-label={`Mover foto ${index + 1} para a direita`}
+                            title="Mover para a direita"
+                            onClick={() => moveImage(index, index + 1)}
+                            className="flex size-6 cursor-pointer items-center justify-center rounded-full bg-surface/90 text-primary hover:bg-surface disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            <ChevronRight className="size-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </li>
                   ))}
                   <li>
-                    <ImageUpload folder="kits" multiple label="Enviar fotos" onUploaded={(urls) => setForm((prev) => (prev ? { ...prev, images: [...prev.images, ...urls] } : prev))} className="aspect-4/5 w-full" />
+                    <ImageUpload
+                      folder="kits"
+                      multiple
+                      label="Enviar fotos"
+                      onUploaded={(urls) =>
+                        setForm((prev) => {
+                          if (!prev) return prev;
+                          const merged = [...prev.images];
+                          for (const u of urls) {
+                            if (u && !merged.includes(u)) merged.push(u);
+                          }
+                          return { ...prev, images: merged };
+                        })
+                      }
+                      className="aspect-4/5 w-full"
+                    />
                   </li>
                 </ul>
               </div>

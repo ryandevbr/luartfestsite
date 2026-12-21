@@ -1,7 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { effectivePrice, formatPrice } from "@/lib/whatsapp";
 import type { Product } from "@/types/catalog";
+
+const HOVER_CYCLE_MS = 1800;
 
 export function KitPrice({ kit, className = "" }: { kit: Product; className?: string }) {
   const price = effectivePrice(kit);
@@ -16,11 +18,35 @@ export function KitPrice({ kit, className = "" }: { kit: Product; className?: st
 }
 
 export function KitCard({ kit, onOpen }: { kit: Product; onOpen: () => void }) {
-  const images = kit.images.length > 0 ? kit.images : kit.image_url ? [kit.image_url] : [];
+  const images = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const url of [...(kit.images ?? []), kit.image_url]) {
+      const trimmed = url?.trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        list.push(trimmed);
+      }
+    }
+    return list;
+  }, [kit.images, kit.image_url]);
+
   const [hovered, setHovered] = useState(false);
-  const [slide, setSlide] = useState(0);
+  const [desktopSlide, setDesktopSlide] = useState(0);
+  const [mobileSlide, setMobileSlide] = useState(0);
   const stripRef = useRef<HTMLDivElement>(null);
   const onSale = effectivePrice(kit) < kit.price;
+
+  useEffect(() => {
+    if (!hovered || images.length < 2) {
+      setDesktopSlide(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setDesktopSlide((prev) => (prev + 1) % images.length);
+    }, HOVER_CYCLE_MS);
+    return () => window.clearInterval(timer);
+  }, [hovered, images.length]);
 
   return (
     <article className="group flex flex-col">
@@ -34,7 +60,7 @@ export function KitCard({ kit, onOpen }: { kit: Product; onOpen: () => void }) {
           ref={stripRef}
           onScroll={(e) => {
             const el = e.currentTarget;
-            setSlide(Math.round(el.scrollLeft / Math.max(el.clientWidth, 1)));
+            setMobileSlide(Math.round(el.scrollLeft / Math.max(el.clientWidth, 1)));
           }}
           className="flex aspect-4/5 snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] md:hidden"
         >
@@ -60,32 +86,50 @@ export function KitCard({ kit, onOpen }: { kit: Product; onOpen: () => void }) {
                   el?.scrollTo({ left: el.clientWidth * i, behavior: "smooth" });
                 }}
                 className={`size-2 cursor-pointer rounded-full border border-surface transition-colors ${
-                  i === slide ? "bg-surface" : "bg-surface/40"
+                  i === mobileSlide ? "bg-surface" : "bg-surface/40"
                 }`}
               />
             ))}
           </div>
         )}
 
-        {/* Computador: alterna a foto ao passar o mouse */}
+        {/* Computador: alterna suavemente entre todas as fotos no hover */}
         <button
           type="button"
           onClick={onOpen}
           aria-label={`Abrir detalhes de ${kit.name}`}
           className="relative hidden aspect-4/5 w-full cursor-pointer md:block"
         >
-          {images.slice(0, 2).map((src, i) => (
+          {images.map((src, i) => (
             <img
               key={src}
               src={src}
               alt={i === 0 ? kit.name : ""}
               loading="lazy"
               className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
-                (images.length > 1 && hovered ? 1 : 0) === i ? "opacity-100" : "opacity-0"
+                desktopSlide === i ? "opacity-100" : "opacity-0"
               }`}
             />
           ))}
         </button>
+
+        {images.length > 1 && (
+          <>
+            <div className="pointer-events-none absolute inset-x-0 bottom-3 hidden justify-center gap-1.5 md:flex">
+              {images.map((src, i) => (
+                <span
+                  key={src}
+                  className={`size-1.5 rounded-full transition-all ${
+                    i === desktopSlide ? "scale-110 bg-surface" : "bg-surface/50"
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-foreground/65 px-2.5 py-0.5 text-[0.65rem] font-medium text-surface backdrop-blur-xs">
+              {images.length} fotos
+            </span>
+          </>
+        )}
 
         <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-surface/90 px-3 py-1 text-[0.68rem] font-medium tracking-wide text-primary">
           {kit.category}
