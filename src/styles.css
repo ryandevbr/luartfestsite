@@ -99,9 +99,9 @@
   --secondary: oklch(0.873 0.025 8.2); /* #E5CFD2 */
   --secondary-foreground: oklch(0.37 0.059 7.4);
   --blush: oklch(0.873 0.025 8.2);
-  --mauve: oklch(0.628 0.039 5.3); /* #9E7F85 */
+  --mauve: oklch(0.47 0.045 6); /* contraste AA sobre fundo claro */
   --muted: oklch(0.93 0.014 6.7);
-  --muted-foreground: oklch(0.529 0.028 2.1); /* #7A656A */
+  --muted-foreground: oklch(0.45 0.03 3); /* contraste AA sobre fundo claro */
   --accent: oklch(0.93 0.014 6.7);
   --accent-foreground: oklch(0.37 0.059 7.4);
   --destructive: oklch(0.52 0.19 25);

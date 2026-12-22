@@ -35,15 +35,15 @@ const SERVICES: Service[] = [
   {
     key: "chas",
     title: "Festas Infantis",
-    text: "Chá de bebê, revelação, panela, noivados e mini weddings.",
-    alt: "Decoração de chá e evento intimista Lu Art Fest",
-    eventType: "Chá / Intimista",
+    text: "Decoração temática completa para aniversários infantis, mesversários e festas cheias de magia.",
+    alt: "Decoração de festa infantil Lu Art Fest",
+    eventType: "Festa Infantil",
     services: ["Decoração Completa"],
   },
   {
     key: "festas_geral",
     title: "Festas em Geral",
-    text: "Aniversários adultos, infantis e eventos corporativos.",
+    text: "Aniversários adultos, chás, noivados e eventos corporativos.",
     alt: "Decoração de festas em geral Lu Art Fest",
     eventType: "Aniversário / Festa Geral",
     services: ["Decoração Completa"],
@@ -103,8 +103,8 @@ function resolveServiceImages(settings: StoreSettings, gallery: GalleryPhoto[]):
   return {
     casamentos: pick("casamentos", ["Casamentos"]),
     quinze_anos: pick("quinze_anos", ["15 Anos"]),
-    chas: pick("chas", ["Chás & Intimistas"]),
-    festas_geral: pick("festas_geral", ["Pegue e Monte"], true),
+    chas: pick("chas", ["Festas Infantis", "Infantil", "Pegue e Monte", "Chás & Intimistas"], true),
+    festas_geral: pick("festas_geral", ["Pegue e Monte", "Chás & Intimistas"], true),
     cerimonial: pick("cerimonial", ["Casamentos", "15 Anos"]),
   };
 }
@@ -125,32 +125,32 @@ export function Services({ gallery, settings }: { gallery: GalleryPhoto[]; setti
           </p>
         </div>
 
-        <div className="mt-12 grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-6">
-          {SERVICES.map((service, i) => {
+        <div className="mt-12 flex flex-wrap justify-center gap-x-6 gap-y-12">
+          {SERVICES.map((service) => {
             const imgUrl = resolved[service.key];
             const showImage = Boolean(imgUrl) && !failed[`${service.key}:${imgUrl}`];
-            const aspect = i < 3 ? "aspect-4/5" : "aspect-[16/10]";
 
             return (
-              <article key={service.key} className={i < 3 ? "lg:col-span-2" : "lg:col-span-3"}>
+              <article
+                key={service.key}
+                className="flex w-full max-w-[380px] flex-col sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)]"
+              >
                 {showImage && imgUrl ? (
                   <img
                     src={imgUrl}
                     alt={service.alt}
                     loading="lazy"
                     onError={() => setFailed((prev) => ({ ...prev, [`${service.key}:${imgUrl}`]: true }))}
-                    className={`w-full rounded-sm object-cover ${aspect}`}
+                    className="aspect-4/5 w-full rounded-sm object-cover"
                   />
                 ) : (
-                  <div
-                    className={`flex w-full flex-col items-center justify-center gap-3 rounded-sm border border-border/60 bg-accent/50 p-6 text-mauve ${aspect}`}
-                  >
+                  <div className="flex aspect-4/5 w-full flex-col items-center justify-center gap-3 rounded-sm border border-border/60 bg-accent/50 p-6 text-mauve">
                     <Sparkles className="size-7 opacity-60" aria-hidden="true" />
                     <span className="font-display text-lg text-primary/70">{service.title}</span>
                   </div>
                 )}
                 <h3 className="mt-5 text-3xl">{service.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{service.text}</p>
+                <p className="mt-2 flex-1 text-sm leading-relaxed text-muted-foreground">{service.text}</p>
                 <button
                   type="button"
                   onClick={() =>
@@ -160,7 +160,7 @@ export function Services({ gallery, settings }: { gallery: GalleryPhoto[]; setti
                         : { services: service.services },
                     )
                   }
-                  className="mt-4 inline-flex cursor-pointer items-center gap-2 border-b border-primary/40 pb-1 text-sm font-medium text-primary transition-colors hover:border-primary"
+                  className="mt-4 inline-flex self-start cursor-pointer items-center gap-2 border-b border-primary/40 pb-1 text-sm font-medium text-primary transition-colors hover:border-primary"
                 >
                   Orçar {service.title} <ArrowRight className="size-4" />
                 </button>

@@ -5,7 +5,7 @@ import { FilterTabs } from "@/components/home/FilterTabs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { GALLERY_CATEGORIES } from "@/config/store.config";
-import { buildGalleryMessage, formatDate, whatsappUrl } from "@/lib/whatsapp";
+import { buildCategoryInquiryMessage, buildGalleryMessage, formatDate, whatsappUrl } from "@/lib/whatsapp";
 import type { GalleryPhoto } from "@/types/catalog";
 
 const route = getRouteApi("/");
@@ -25,7 +25,10 @@ export function Gallery({ photos, phone }: { photos: GalleryPhoto[]; phone: stri
         <div className="max-w-2xl">
           <p className="eyebrow">Galeria</p>
           <h2 className="mt-4 text-4xl leading-tight sm:text-5xl">Eventos realizados</h2>
-          <p className="mt-4 text-muted-foreground">Toque em uma foto para ampliar e pedir um projeto no mesmo estilo.</p>
+          <p className="mt-4 text-muted-foreground">
+            <span className="hidden md:inline">Clique</span>
+            <span className="md:hidden">Toque</span> em uma foto para ampliar e pedir um projeto no mesmo estilo.
+          </p>
         </div>
 
         <FilterTabs
@@ -47,16 +50,21 @@ export function Gallery({ photos, phone }: { photos: GalleryPhoto[]; phone: stri
         />
 
         {visible.length > 0 ? (
-          <div className="mt-10 columns-2 gap-4 md:columns-3 lg:gap-6">
+          <div className="mt-10 flex flex-wrap justify-center gap-4 lg:gap-6">
             {visible.map((photo) => (
               <button
                 key={photo.id}
                 type="button"
                 onClick={() => setOpenId(photo.id)}
                 aria-label={`Ampliar foto: ${photo.title}`}
-                className="group relative mb-4 block w-full cursor-pointer break-inside-avoid overflow-hidden rounded-sm bg-muted lg:mb-6"
+                className="group relative block aspect-4/5 w-full max-w-[380px] cursor-pointer overflow-hidden rounded-sm bg-muted sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)]"
               >
-                <img src={photo.image_url} alt={photo.title} loading="lazy" className="w-full transition-transform duration-700 group-hover:scale-[1.03]" />
+                <img
+                  src={photo.image_url}
+                  alt={photo.title}
+                  loading="lazy"
+                  className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                />
                 <span className="absolute inset-x-0 bottom-0 bg-linear-to-t from-night/75 to-transparent px-4 pb-3 pt-10 text-left opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                   <span className="block text-[0.65rem] uppercase tracking-[0.2em] text-blush">{photo.category}</span>
                   <span className="block font-display text-xl text-night-foreground">{photo.title}</span>
@@ -65,9 +73,23 @@ export function Gallery({ photos, phone }: { photos: GalleryPhoto[]; phone: stri
             ))}
           </div>
         ) : (
-          <p className="mt-10 rounded-md border border-dashed border-border px-6 py-14 text-center text-muted-foreground">
-            Ainda não há fotos nesta categoria.
-          </p>
+          <div className="mt-10 flex flex-col items-center gap-4 rounded-md border border-dashed border-border px-6 py-12 text-center">
+            <p className="max-w-md text-muted-foreground">
+              Ainda não publicamos fotos nesta categoria por aqui, mas temos projetos reais para mostrar no WhatsApp.
+            </p>
+            <Button asChild variant="whatsapp" size="lg" className="min-h-[44px] whitespace-normal">
+              <a
+                href={whatsappUrl(phone, buildCategoryInquiryMessage("galeria", active))}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <WhatsAppIcon />{" "}
+                {active === "Todos"
+                  ? "Consultar projetos realizados no WhatsApp"
+                  : `Consultar projetos de ${active} no WhatsApp`}
+              </a>
+            </Button>
+          </div>
         )}
       </div>
 

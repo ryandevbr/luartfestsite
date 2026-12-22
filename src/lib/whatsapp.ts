@@ -62,7 +62,7 @@ export function buildCartMessage(lines: CartLine[]): string {
   lines.forEach((line, index) => {
     out.push(
       "",
-      `*${index + 1}. ${line.kit.name}* (${line.kit.sku_code})`,
+      `*${index + 1}. ${line.kit.name}* — Cód. ${line.kit.sku_code}`,
       `Data do evento: ${line.date ? formatDate(line.date) : "a definir"}`,
       `Valor: ${formatPrice(effectivePrice(line.kit))}`,
       ...itemLines(line.kit.kit_items),
@@ -76,6 +76,8 @@ export function buildCartMessage(lines: CartLine[]): string {
 export interface BudgetRequest {
   eventType: string;
   services: string[];
+  theme?: string;
+  notes?: string;
   name: string;
   date: string;
   city: string;
@@ -83,18 +85,38 @@ export interface BudgetRequest {
 }
 
 export function buildBudgetMessage(b: BudgetRequest): string {
-  return [
+  const lines = [
     "Olá, Lu Art Fest! Gostaria de solicitar um orçamento:",
     "",
     `*Tipo de evento:* ${b.eventType}`,
     "*Serviços desejados:*",
     ...b.services.map((s) => `• ${s}`),
+  ];
+  if (b.theme?.trim()) {
+    lines.push(`*Tema desejado:* ${b.theme.trim()}`);
+  }
+  lines.push(
     "",
     `*Nome:* ${b.name}`,
     `*Data prevista:* ${b.date ? formatDate(b.date) : "a definir"}`,
     `*Cidade/Local:* ${b.city}`,
     `*Convidados (estimativa):* ${b.guests}`,
-  ].join("\n");
+  );
+  if (b.notes?.trim()) {
+    lines.push(`*Observações:* ${b.notes.trim()}`);
+  }
+  return lines.join("\n");
+}
+
+export function buildCategoryInquiryMessage(kind: "kits" | "galeria", category: string): string {
+  if (kind === "kits") {
+    return category === "Todos"
+      ? "Olá, Lu Art Fest! Gostaria de consultar a disponibilidade de kits Pegue e Monte."
+      : `Olá, Lu Art Fest! Gostaria de consultar disponibilidade de kits Pegue e Monte na categoria "${category}".`;
+  }
+  return category === "Todos"
+    ? "Olá, Lu Art Fest! Gostaria de conhecer mais projetos realizados para o meu evento."
+    : `Olá, Lu Art Fest! Gostaria de ver projetos e consultar orçamento para "${category}".`;
 }
 
 export function buildGalleryMessage(title: string, category: string): string {

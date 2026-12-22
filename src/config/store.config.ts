@@ -22,9 +22,9 @@ export const storeConfig = {
     heroTitle: "Do kit que você mesma monta ao evento completo, com a mesma delicadeza.",
     heroSubtitle:
       "Decoração de casamentos, 15 anos, chás e festas em geral, cerimonial, som ambiente, boate e locação Pegue e Monte — tudo em um só lugar.",
-    serviceInfo: "Atendimento pelo WhatsApp. Retirada e devolução dos kits com horário combinado.",
-    serviceHours: "Segunda a sábado",
-    serviceArea: "Belo Horizonte e região",
+    serviceInfo: "Atendimento pelo WhatsApp. Retirada e devolução dos kits em Timóteo/MG com horário combinado.",
+    serviceHours: "Segunda a sexta, 9h às 18h · Sábado, 9h às 13h",
+    serviceArea: "Timóteo, Coronel Fabriciano, Ipatinga e Vale do Aço – MG",
   },
 } as const;
 
@@ -57,6 +57,7 @@ export const GALLERY_CATEGORIES = [
 export const EVENT_TYPES = [
   "Casamento",
   "15 Anos",
+  "Festa Infantil",
   "Chá / Intimista",
   "Aniversário / Festa Geral",
   "Outro",

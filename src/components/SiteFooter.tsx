@@ -6,7 +6,7 @@ import type { StoreSettings } from "@/types/catalog";
 
 export function SiteFooter({ settings }: { settings: StoreSettings }) {
   return (
-    <footer className="border-t border-border bg-background">
+    <footer className="border-t border-border bg-background pb-20 sm:pb-12">
       <div className="container-page grid gap-10 py-14 md:grid-cols-[1.2fr_1fr_1fr]">
         <div>
           <img src="/logo.png" alt="Lu Art Fest — Festas e Decoração" width={900} height={513} loading="lazy" className="h-24 w-auto" />
@@ -36,8 +36,14 @@ export function SiteFooter({ settings }: { settings: StoreSettings }) {
                 <InstagramIcon className="size-4 text-mauve" /> @{settings.instagram}
               </a>
             </li>
-            <li className="text-muted-foreground">{settings.service_hours}</li>
-            <li className="text-muted-foreground">{settings.service_area}</li>
+            <li className="text-muted-foreground">
+              <strong className="font-medium text-foreground">Horários:</strong>{" "}
+              {settings.service_hours?.trim() || "Segunda a sexta, 9h às 18h · Sábado, 9h às 13h"}
+            </li>
+            <li className="text-muted-foreground">
+              <strong className="font-medium text-foreground">Atendimento:</strong>{" "}
+              Timóteo/MG · {settings.service_area?.trim() || "Timóteo, Coronel Fabriciano, Ipatinga e Vale do Aço – MG"}
+            </li>
           </ul>
         </div>
 
@@ -55,11 +61,8 @@ export function SiteFooter({ settings }: { settings: StoreSettings }) {
         </div>
       </div>
       <div className="border-t border-border/70">
-        <div className="container-page flex flex-col items-center justify-between gap-2 py-5 text-xs text-muted-foreground sm:flex-row">
+        <div className="container-page flex items-center justify-center py-5 text-center text-xs text-muted-foreground sm:justify-between">
           <p>© {new Date().getFullYear()} Lu Art Fest — Festas e Decoração</p>
-          <Link to="/admin" className="hover:text-primary">
-            Área administrativa
-          </Link>
         </div>
       </div>
     </footer>

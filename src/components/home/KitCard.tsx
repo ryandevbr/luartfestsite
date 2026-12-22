@@ -142,10 +142,16 @@ export function KitCard({ kit, onOpen }: { kit: Product; onOpen: () => void }) {
       </div>
 
       <div className="flex flex-1 flex-col pt-4">
-        <p className="text-[0.7rem] tracking-[0.2em] text-mauve">{kit.sku_code}</p>
-        <h3 className="mt-1 text-2xl leading-tight">{kit.name}</h3>
+        <p className="text-[0.72rem] font-medium tracking-[0.14em] text-mauve">Cód. {kit.sku_code}</p>
+        <h3 className="mt-1 line-clamp-2 text-2xl leading-tight">{kit.name}</h3>
         <KitPrice kit={kit} className="mt-2" />
-        <Button variant="outline" className="mt-4 w-full" onClick={onOpen}>
+        <Button
+          variant="outline"
+          aria-label={`Ver detalhes de ${kit.name}`}
+          className="mt-auto min-h-[44px] w-full pt-0"
+          style={{ marginTop: "1rem" }}
+          onClick={onOpen}
+        >
           Ver detalhes e disponibilidade
         </Button>
       </div>

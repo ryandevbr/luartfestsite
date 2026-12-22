@@ -491,6 +491,8 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<string>("Todos");
   const [date, setDate] = useState("");
+  const [noDate, setNoDate] = useState(false);
+  const [dateError, setDateError] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [sending, setSending] = useState(false);
 
@@ -643,6 +645,11 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
       toast.error("Adicione pelo menos uma peça ao palco antes de consultar.");
       return;
     }
+    if (!date.trim() && !noDate) {
+      setDateError(true);
+      return;
+    }
+    setDateError(false);
     setSending(true);
     let snapshotUrl: string | null = null;
     try {
@@ -666,7 +673,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
       const message = buildCustomKitMessage({
         themeName: activeTheme ? activeTheme.name : "Apenas cores (sem estampa)",
         themePrice,
-        date,
+        date: noDate ? "" : date,
         items: groupedSummary.map(({ piece, quantity }) => ({
           name: piece.name,
           quantity,
@@ -684,7 +691,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
   if (builderPieces.length === 0) return null;
 
   return (
-    <section id="monte-seu-kit" className="border-t border-border bg-background py-20 md:py-28">
+    <section id="monte-seu-kit" className="scroll-mt-24 border-t border-border bg-background py-20 md:py-28">
       <div className="container-page">
         <div className="max-w-2xl">
           <p className="eyebrow">Montador Interativo</p>
@@ -852,8 +859,9 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
                   <Sparkles className="size-8 text-mauve/70" />
                   <p className="mt-3 font-display text-2xl text-primary">Seu palco está pronto</p>
                   <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                    Toque em “+ Adicionar” nas peças abaixo para montar seu Pegue e Monte. Depois, arraste cada peça
-                    livremente ou use as posições pré-selecionadas.
+                    <span className="hidden md:inline">Clique</span>
+                    <span className="md:hidden">Toque</span> em “+ Adicionar” nas peças abaixo para montar seu Pegue e
+                    Monte. Depois, arraste cada peça livremente ou use as posições pré-selecionadas.
                   </p>
                 </div>
               )}
@@ -1039,7 +1047,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
           </div>
 
           {/* Passo 4 — Resumo de Preços e WhatsApp */}
-          <aside className="rounded-md border border-border bg-surface p-5 shadow-xs">
+          <aside className="rounded-md border border-border bg-surface p-5 shadow-xs lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mauve">Resumo da montagem</p>
               <Layers className="size-4 text-mauve" />
@@ -1081,16 +1089,39 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
 
             <div className="mt-5">
               <label htmlFor="custom-kit-date" className="text-xs font-semibold text-foreground">
-                Data do evento (opcional)
+                Data do evento {!noDate && <span className="text-destructive">*</span>}
               </label>
               <Input
                 id="custom-kit-date"
                 type="date"
                 min={todayIso()}
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="mt-1.5 h-10 bg-background"
+                disabled={noDate}
+                value={noDate ? "" : date}
+                aria-invalid={dateError}
+                aria-describedby={dateError ? "custom-kit-date-error" : undefined}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setDateError(false);
+                }}
+                className="mt-1.5 h-11 bg-background disabled:opacity-50"
               />
+              <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={noDate}
+                  onChange={(e) => {
+                    setNoDate(e.target.checked);
+                    if (e.target.checked) setDateError(false);
+                  }}
+                  className="size-4 cursor-pointer rounded-xs border-border accent-primary"
+                />
+                Ainda não tenho data definida
+              </label>
+              {dateError && (
+                <p id="custom-kit-date-error" role="alert" className="mt-1 text-xs text-destructive">
+                  Informe a data do evento ou marque “Ainda não tenho data definida”.
+                </p>
+              )}
             </div>
 
             <Button
@@ -1099,7 +1130,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
               size="xl"
               disabled={sending || groupedSummary.length === 0}
               onClick={() => void handleSendWhatsApp()}
-              className="mt-4 w-full whitespace-normal"
+              className="mt-4 min-h-[44px] w-full whitespace-normal"
             >
               {sending ? (
                 <>
@@ -1160,8 +1191,9 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
                     type="button"
                     variant="soft"
                     size="sm"
+                    aria-label={`Adicionar ${piece.name} ao palco`}
                     onClick={() => addPiece(piece)}
-                    className="mt-3 h-8 w-full text-xs"
+                    className="mt-3 min-h-[44px] w-full text-xs md:min-h-[36px]"
                   >
                     <Plus className="size-3.5" /> Adicionar
                   </Button>

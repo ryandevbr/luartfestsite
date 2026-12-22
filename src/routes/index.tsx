@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { WhatsAppFab } from "@/components/WhatsAppFab";
 import { BudgetBuilder } from "@/components/home/BudgetBuilder";
 import { Catalog } from "@/components/home/Catalog";
+import { ConditionsSection } from "@/components/home/ConditionsSection";
 import { CustomKitBuilder } from "@/components/home/CustomKitBuilder";
 import { Gallery } from "@/components/home/Gallery";
 import { Hero } from "@/components/home/Hero";
@@ -71,9 +72,10 @@ function Index() {
         <CustomKitBuilder pieces={pieces} themes={themes} settings={settings} phone={settings.whatsapp} />
         <Services gallery={gallery} settings={settings} />
         <SoundSection gallery={gallery} settings={settings} />
-        <BudgetBuilder phone={settings.whatsapp} />
         <Gallery photos={gallery} phone={settings.whatsapp} />
         <Testimonials instagram={settings.instagram} />
+        <ConditionsSection settings={settings} />
+        <BudgetBuilder phone={settings.whatsapp} />
       </main>
       <SiteFooter settings={settings} />
       <WhatsAppFab phone={settings.whatsapp} />

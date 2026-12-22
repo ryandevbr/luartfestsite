@@ -28,6 +28,9 @@ export function resolveItem(item: KitItem, pieces: RentalPiece[]): KitItem {
 }
 
 function ItemCard({ item }: { item: KitItem }) {
+  const hasMeasures = Boolean(item.notes?.trim());
+  const actionLabel = hasMeasures ? "Ver foto e medidas" : "Ver fotos e detalhes";
+
   return (
     <li className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-background/60 p-2.5">
       <div className="flex size-12 items-center justify-center overflow-hidden rounded-sm border border-border bg-surface">
@@ -38,15 +41,16 @@ function ItemCard({ item }: { item: KitItem }) {
         )}
       </div>
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-foreground">{item.name}</p>
+        <p className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">{item.name}</p>
         <p className="text-xs text-muted-foreground">Quantidade: {item.quantity}</p>
       </div>
       <Popover>
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={`Ver foto e medidas de ${item.name}`}
-            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-mauve hover:bg-accent hover:text-primary"
+            title={actionLabel}
+            aria-label={`${actionLabel} de ${item.name}`}
+            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full text-mauve hover:bg-accent hover:text-primary"
           >
             <CircleHelp className="size-5" />
           </button>
@@ -60,9 +64,15 @@ function ItemCard({ item }: { item: KitItem }) {
             </div>
           )}
           <p className="mt-3 text-sm font-semibold text-foreground">{item.name}</p>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            {item.notes || "Medidas e observações sob consulta no WhatsApp."}
-          </p>
+          {hasMeasures ? (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              <strong className="font-semibold text-foreground">Medidas e detalhes:</strong> {item.notes}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Detalhes e medidas sob consulta pelo WhatsApp.
+            </p>
+          )}
         </PopoverContent>
       </Popover>
     </li>
@@ -81,6 +91,7 @@ export function KitDetailDialog({ kit, pieces, phone, onClose }: Props) {
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
   const [date, setDate] = useState("");
+  const [noDate, setNoDate] = useState(false);
   const [dateError, setDateError] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
@@ -102,6 +113,7 @@ export function KitDetailDialog({ kit, pieces, phone, onClose }: Props) {
   useEffect(() => {
     setActive(0);
     setPaused(false);
+    setNoDate(false);
     setDateError(false);
     setDate(kitId ? (cart.entries.find((e) => e.productId === kitId)?.date ?? "") : "");
     // só ao trocar de kit
@@ -127,12 +139,12 @@ export function KitDetailDialog({ kit, pieces, phone, onClose }: Props) {
   const goNext = () => setActive((prev) => (prev + 1) % images.length);
 
   const checkAvailability = () => {
-    if (!date) {
+    if (!date && !noDate) {
       setDateError(true);
       return;
     }
     window.open(
-      whatsappUrl(phone, buildKitMessage({ ...kit, kit_items: items }, date)),
+      whatsappUrl(phone, buildKitMessage({ ...kit, kit_items: items }, noDate ? "" : date)),
       "_blank",
       "noopener,noreferrer",
     );
@@ -230,8 +242,8 @@ export function KitDetailDialog({ kit, pieces, phone, onClose }: Props) {
           </div>
 
           <div className="flex flex-col p-5 sm:p-7">
-            <p className="text-[0.7rem] tracking-[0.2em] text-mauve">
-              {kit.sku_code} · {kit.category}
+            <p className="text-[0.72rem] font-medium tracking-[0.16em] text-mauve">
+              Cód. {kit.sku_code} · {kit.category}
             </p>
             <DialogTitle className="mt-1.5 pr-6 font-display text-3xl font-medium leading-tight text-primary">
               {kit.name}
@@ -254,24 +266,37 @@ export function KitDetailDialog({ kit, pieces, phone, onClose }: Props) {
 
             <div className="mt-6 border-t border-border pt-5">
               <label htmlFor="kit-date" className="text-sm font-semibold text-foreground">
-                Data do evento
+                Data do evento <span className="text-destructive">*</span>
               </label>
               <Input
                 id="kit-date"
                 type="date"
                 min={todayIso()}
-                value={date}
+                disabled={noDate}
+                value={noDate ? "" : date}
                 aria-invalid={dateError}
                 aria-describedby={dateError ? "kit-date-error" : undefined}
                 onChange={(e) => {
                   setDate(e.target.value);
                   setDateError(false);
                 }}
-                className="mt-2 h-11 bg-surface"
+                className="mt-2 h-11 bg-surface disabled:opacity-50"
               />
+              <label className="mt-2.5 flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={noDate}
+                  onChange={(e) => {
+                    setNoDate(e.target.checked);
+                    if (e.target.checked) setDateError(false);
+                  }}
+                  className="size-4 cursor-pointer rounded-xs border-border accent-primary"
+                />
+                Ainda não tenho data definida
+              </label>
               {dateError && (
-                <p id="kit-date-error" role="alert" className="mt-1.5 text-xs text-destructive">
-                  Escolha a data do evento para consultar a disponibilidade.
+                <p id="kit-date-error" role="alert" className="mt-1 text-xs text-destructive">
+                  Informe a data do evento ou marque “Ainda não tenho data definida”.
                 </p>
               )}
               <Button variant="whatsapp" size="xl" className="mt-4 w-full whitespace-normal" onClick={checkAvailability}>

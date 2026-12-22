@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Lock, Menu, ShoppingBag, X } from "lucide-react";
+import { Menu, ShoppingBag, X } from "lucide-react";
 import { useCart } from "@/hooks/use-cart";
 
 export const NAV_LINKS = [
@@ -38,14 +38,6 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-1">
-          <Link
-            to="/admin"
-            aria-label="Área administrativa"
-            title="Área administrativa"
-            className="inline-flex size-10 items-center justify-center rounded-full text-mauve transition-colors hover:bg-accent hover:text-primary"
-          >
-            <Lock className="size-4" />
-          </Link>
           <button
             type="button"
             onClick={() => setOpen(true)}

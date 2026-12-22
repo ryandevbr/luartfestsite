@@ -48,8 +48,8 @@ describe("mensagens de WhatsApp", () => {
       { kit, date: "2027-03-14" },
       { kit: other, date: "" },
     ]);
-    expect(msg).toContain("*1. Kit Safari Baby* (K-102)");
-    expect(msg).toContain("*2. Kit Noivado Minimal* (K-401)");
+    expect(msg).toContain("*1. Kit Safari Baby* — Cód. K-102");
+    expect(msg).toContain("*2. Kit Noivado Minimal* — Cód. K-401");
     expect(msg).toContain("Data do evento: a definir");
     expect(msg).toMatch(/Total estimado:\* R\$\s269,90/);
   });
@@ -58,18 +58,22 @@ describe("mensagens de WhatsApp", () => {
     const msg = buildBudgetMessage({
       eventType: "Casamento",
       services: ["Decoração Completa", "Boate & Iluminação"],
+      theme: "Clássico Marsala",
+      notes: "Cerimônia ao ar livre",
       name: "Marina",
       date: "2027-09-18",
-      city: "Belo Horizonte",
+      city: "Timóteo",
       guests: "150",
     });
     expect(msg).toContain("*Tipo de evento:* Casamento");
+    expect(msg).toContain("*Tema desejado:* Clássico Marsala");
     expect(msg).toContain("• Decoração Completa");
     expect(msg).toContain("• Boate & Iluminação");
     expect(msg).toContain("*Nome:* Marina");
     expect(msg).toContain("*Data prevista:* 18/09/2027");
-    expect(msg).toContain("*Cidade/Local:* Belo Horizonte");
+    expect(msg).toContain("*Cidade/Local:* Timóteo");
     expect(msg).toContain("*Convidados (estimativa):* 150");
+    expect(msg).toContain("*Observações:* Cerimônia ao ar livre");
   });
 
   it("o montador personalizado lista tema, peças, total e link da imagem", () => {

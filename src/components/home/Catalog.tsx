@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowDownRight, CalendarDays, MessageCircle, PackageCheck, Undo2 } from "lucide-react";
+import { WhatsAppIcon } from "@/components/BrandIcons";
 import { FilterTabs } from "@/components/home/FilterTabs";
 import { KitCard } from "@/components/home/KitCard";
 import { KitDetailDialog } from "@/components/home/KitDetailDialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
 import { KIT_CATEGORIES } from "@/config/store.config";
+import { buildCategoryInquiryMessage, whatsappUrl } from "@/lib/whatsapp";
 import type { Product, RentalPiece } from "@/types/catalog";
 
 const route = getRouteApi("/");
@@ -74,6 +77,7 @@ export function Catalog({ products, pieces, phone }: Props) {
         <FilterTabs
           label="Filtrar kits por tema"
           className="mt-10"
+          fadeFromClass="from-surface"
           options={["Todos", ...KIT_CATEGORIES]}
           active={active}
           onChange={(value) =>
@@ -90,15 +94,34 @@ export function Catalog({ products, pieces, phone }: Props) {
         />
 
         {visible.length > 0 ? (
-          <div className="mt-10 grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-10 flex flex-wrap justify-center gap-x-6 gap-y-12">
             {visible.map((kit) => (
-              <KitCard key={kit.id} kit={kit} onOpen={() => setOpenId(kit.id)} />
+              <div
+                key={kit.id}
+                className="flex w-full max-w-[380px] sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)] [&>article]:w-full"
+              >
+                <KitCard kit={kit} onOpen={() => setOpenId(kit.id)} />
+              </div>
             ))}
           </div>
         ) : (
-          <p className="mt-10 rounded-md border border-dashed border-border px-6 py-14 text-center text-muted-foreground">
-            Ainda não há kits neste tema. Veja os outros temas ou fale com a gente no WhatsApp.
-          </p>
+          <div className="mt-10 flex flex-col items-center gap-4 rounded-md border border-dashed border-border px-6 py-12 text-center">
+            <p className="max-w-md text-muted-foreground">
+              Ainda não cadastramos kits nesta categoria por aqui, mas podemos montar uma opção sob medida para você.
+            </p>
+            <Button asChild variant="whatsapp" size="lg" className="min-h-[44px] whitespace-normal">
+              <a
+                href={whatsappUrl(phone, buildCategoryInquiryMessage("kits", active))}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <WhatsAppIcon />{" "}
+                {active === "Todos"
+                  ? "Consultar disponibilidade de kits no WhatsApp"
+                  : `Consultar disponibilidade para ${active} no WhatsApp`}
+              </a>
+            </Button>
+          </div>
         )}
 
         <div className="mt-24">
