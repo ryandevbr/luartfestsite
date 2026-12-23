@@ -213,7 +213,7 @@ export function AdminPieces() {
       }
 
       const unitPrice = parseMoney(f.unit_price);
-      const widthPct = Math.min(60, Math.max(5, Math.round(f.default_width_pct || 9)));
+      const widthPct = Math.min(60, Math.max(5, Math.fround(f.default_width_pct || 9)));
       const layerOrder = Math.min(100, Math.max(1, Number.parseInt(f.layer_order, 10) || 40));
       const input: RentalPieceInput = {
         name: f.name.trim(),
@@ -455,7 +455,7 @@ export function AdminPieces() {
             <form onSubmit={submit} className="space-y-4">
               <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-4">
                 <div
-                  className="relative flex size-[6.5rem] items-center justify-center overflow-hidden rounded-sm border border-border p-1.5"
+                  className="relative flex size-26 items-center justify-center overflow-hidden rounded-sm border border-border p-1.5"
                   style={CHECKERBOARD_STYLE}
                 >
                   {activePreviewSrc ? (

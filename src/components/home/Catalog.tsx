@@ -66,8 +66,7 @@ export function Catalog({ products, pieces, phone }: Props) {
             </p>
           </div>
           <Link
-            to="/"
-            hash="monte-seu-kit"
+            to="/montar-kit"
             className="inline-flex shrink-0 items-center gap-1.5 self-start border-b border-primary/40 pb-1 text-sm font-medium text-primary transition-colors hover:border-primary md:self-end"
           >
             Ou monte do seu jeito <ArrowDownRight className="size-4" />

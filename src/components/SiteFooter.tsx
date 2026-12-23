@@ -51,8 +51,12 @@ export function SiteFooter({ settings }: { settings: StoreSettings }) {
           <p className="eyebrow">Navegue</p>
           <ul className="mt-4 space-y-3 text-sm">
             {NAV_LINKS.map((link) => (
-              <li key={link.hash}>
-                <Link to="/" hash={link.hash} className="text-foreground hover:text-primary">
+              <li key={link.label}>
+                <Link
+                  to={link.to}
+                  {...("hash" in link ? { hash: link.hash } : {})}
+                  className="text-foreground hover:text-primary"
+                >
                   {link.label}
                 </Link>
               </li>

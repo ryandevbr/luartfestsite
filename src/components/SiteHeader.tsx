@@ -4,12 +4,12 @@ import { Menu, ShoppingBag, X } from "lucide-react";
 import { useCart } from "@/hooks/use-cart";
 
 export const NAV_LINKS = [
-  { label: "Início", hash: "inicio" },
-  { label: "Pegue e Monte", hash: "pegue-e-monte" },
-  { label: "Monte seu Kit", hash: "monte-seu-kit" },
-  { label: "Serviços", hash: "servicos" },
-  { label: "Galeria", hash: "galeria" },
-  { label: "Orçamento", hash: "orcamento" },
+  { label: "Início", to: "/" as const, hash: "inicio" },
+  { label: "Pegue e Monte", to: "/" as const, hash: "pegue-e-monte" },
+  { label: "Monte seu Kit", to: "/montar-kit" as const },
+  { label: "Serviços", to: "/" as const, hash: "servicos" },
+  { label: "Galeria", to: "/" as const, hash: "galeria" },
+  { label: "Orçamento", to: "/" as const, hash: "orcamento" },
 ] as const;
 
 export function SiteHeader() {
@@ -27,9 +27,9 @@ export function SiteHeader() {
         <nav aria-label="Principal" className="hidden items-center gap-8 lg:flex">
           {NAV_LINKS.map((link) => (
             <Link
-              key={link.hash}
-              to="/"
-              hash={link.hash}
+              key={link.label}
+              to={link.to}
+              {...("hash" in link ? { hash: link.hash } : {})}
               className="text-[0.8rem] font-medium tracking-wide text-foreground/80 transition-colors hover:text-primary"
             >
               {link.label}
@@ -68,9 +68,9 @@ export function SiteHeader() {
           <div className="container-page flex flex-col py-2">
             {NAV_LINKS.map((link) => (
               <Link
-                key={link.hash}
-                to="/"
-                hash={link.hash}
+                key={link.label}
+                to={link.to}
+                {...("hash" in link ? { hash: link.hash } : {})}
                 onClick={() => setMenuOpen(false)}
                 className="border-b border-border/50 py-3.5 text-sm font-medium text-foreground last:border-0"
               >

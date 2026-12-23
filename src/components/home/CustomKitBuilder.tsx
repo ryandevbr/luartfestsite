@@ -2,22 +2,24 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toBlob } from "html-to-image";
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Copy,
   Image as ImageIcon,
-  Layers,
   Loader2,
   Minus,
   Package,
   Palette,
   Plus,
+  Search,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { WhatsAppIcon } from "@/components/BrandIcons";
 import { todayIso } from "@/components/CartSheet";
-import { FilterTabs } from "@/components/home/FilterTabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { buildCustomKitMessage, formatPrice, whatsappUrl } from "@/lib/whatsapp";
@@ -26,10 +28,13 @@ import type { PegueMonteTheme, PieceShape, RentalPiece, StoreSettings } from "@/
 
 const COLORS_ONLY_ID = "__colors_only__";
 const DEFAULT_PALETTE = ["#E5CFD2", "#9E7F85", "#5A323A"];
+const STORAGE_KEY = "luartfest:montador:v1";
 
 type LayoutPreset = "classic" | "asymmetric" | "compact";
 type PieceRole = "rug" | "panel" | "cylinder_g" | "cylinder_m" | "cylinder_p" | "tabletop";
 type LayerBand = 100 | 200 | 300 | 400;
+export type PieceStepId = "paineis" | "mesas" | "bandejas" | "extras";
+type WizardStepId = PieceStepId | "revisar";
 
 interface StageItem {
   uid: string;
@@ -44,6 +49,13 @@ interface StageItem {
   useThemePrint: boolean;
 }
 
+interface StoredBuilderState {
+  items: StageItem[];
+  selectedThemeId: string;
+  eventDate: string;
+  noDate?: boolean;
+}
+
 function stripAccents(value: string): string {
   return value
     .normalize("NFD")
@@ -52,14 +64,22 @@ function stripAccents(value: string): string {
 }
 
 function clampSubOrder(value: number): number {
-  return Math.max(0, Math.min(90, Math.fround(value)));
+  return Math.max(0, Math.min(90, Math.round(value)));
+}
+
+function isPanel(shape: PieceShape): boolean {
+  return shape === "painel_romano" || shape === "painel_redondo";
+}
+
+function isCylinder(shape: PieceShape): boolean {
+  return shape === "cilindro_g" || shape === "cilindro_m" || shape === "cilindro_p";
 }
 
 /**
  * Hierarquia rígida de camadas no palco:
  * 100 = Chão (Tapetes)
  * 200 = Fundo (Painéis e Arcos)
- * 300 = Mesas (Cilindros, Cubos e Escadinhas)
+ * 300 = Mesas (Cilindros, Cubos, Ampulhetas e Escadinhas)
  * 400 = Sobre a mesa (Boleiras, Doceiras, Bandejas, Vasos e Displays)
  */
 function getLayerBand(piece: RentalPiece): LayerBand {
@@ -74,49 +94,34 @@ function getLayerBand(piece: RentalPiece): LayerBand {
   }
 
   if (piece.piece_shape === "tapete") return 100;
-  if (piece.piece_shape === "painel_romano" || piece.piece_shape === "painel_redondo") return 200;
-  if (
-    piece.piece_shape === "cilindro_g" ||
-    piece.piece_shape === "cilindro_m" ||
-    piece.piece_shape === "cilindro_p"
-  ) {
-    return 300;
-  }
+  if (isPanel(piece.piece_shape)) return 200;
+  if (isCylinder(piece.piece_shape)) return 300;
 
   const text = stripAccents(`${piece.category} ${piece.name}`);
   if (/\btapete/.test(text)) return 100;
   if (/\b(painel|paineis|arco|romano|fundo|cortina|muro)/.test(text)) return 200;
-  if (/\b(cilindro|mesa|cubo|escada|escadinha|aparador|trio)/.test(text)) return 300;
+  if (/\b(cilindro|mesa|cubo|escada|escadinha|aparador|trio|ampulheta)/.test(text)) return 300;
   return 400;
 }
 
-function initialSubOrder(
-  piece: RentalPiece,
-  existing: StageItem[],
-  pieceMap: Map<string, RentalPiece>,
-): number {
+/**
+ * Classificação pura e exaustiva: 100% das peças ativas aparecem em exatamente uma etapa.
+ */
+export function getPieceStep(piece: RentalPiece): PieceStepId {
   const band = getLayerBand(piece);
-  const sameBandCount = existing.filter((it) => {
-    const p = pieceMap.get(it.pieceId);
-    return p ? getLayerBand(p) === band : false;
-  }).length;
+  if (band === 200) return "paineis";
+  if (band === 300) return "mesas";
+  if (band === 100) return "extras";
 
-  // Profundidade natural dentro da faixa de Mesas/Cilindros: P > M > G/Cubo
-  if (band === 300) {
-    const role = inferPieceRole(piece);
-    const base = role === "cylinder_p" ? 55 : role === "cylinder_m" ? 35 : 15;
-    return clampSubOrder(base + sameBandCount * 2);
+  const text = stripAccents(`${piece.category} ${piece.name}`);
+  if (/\b(boleira|doceira|bandeja|vaso|arranjo|display|suporte|porta|prato|travessa|taca)/.test(text)) {
+    return "bandejas";
   }
-
-  return clampSubOrder(20 + sameBandCount * 2);
-}
-
-function isPanel(shape: PieceShape): boolean {
-  return shape === "painel_romano" || shape === "painel_redondo";
-}
-
-function isCylinder(shape: PieceShape): boolean {
-  return shape === "cilindro_g" || shape === "cilindro_m" || shape === "cilindro_p";
+  const cat = stripAccents(piece.category);
+  if (cat.includes("bandeja") || cat.includes("doceira") || cat.includes("vaso")) {
+    return "bandejas";
+  }
+  return "extras";
 }
 
 function inferPieceRole(piece: RentalPiece): PieceRole {
@@ -127,19 +132,15 @@ function inferPieceRole(piece: RentalPiece): PieceRole {
   if (shape === "cilindro_m") return "cylinder_m";
   if (shape === "cilindro_p") return "cylinder_p";
 
-  const text = `${piece.name} ${piece.category}`.toLowerCase();
+  const text = stripAccents(`${piece.name} ${piece.category}`);
   if (/tapete/.test(text)) return "rug";
-  if (/painel|arco/.test(text)) return "panel";
+  if (/painel|paineis|arco|romano|cortina/.test(text)) return "panel";
   if (/cilindro\s*p\b|cilindro\s+pequeno/.test(text)) return "cylinder_p";
-  if (/cilindro\s*m\b|cilindro\s+m[eé]dio/.test(text)) return "cylinder_m";
-  if (/cilindro|cubo|mesa|escad|aparador/.test(text)) return "cylinder_g";
+  if (/cilindro\s*m\b|cilindro\s+medio/.test(text)) return "cylinder_m";
+  if (/cilindro|cubo|mesa|escad|aparador|ampulheta/.test(text)) return "cylinder_g";
   return "tabletop";
 }
 
-/**
- * Resolve a largura real proporcional (%) da peça no palco.
- * Se a peça ainda estiver com valor genérico legado (12, 14 ou vazio), aplica fallback inteligente.
- */
 function resolvePieceWidthPct(piece: RentalPiece): number {
   const configured = Number(piece.default_width_pct);
   const isGenericLegacy = !Number.isFinite(configured) || configured <= 0 || configured === 12 || configured === 14;
@@ -170,6 +171,26 @@ function resolvePieceWidthPct(piece: RentalPiece): number {
     default:
       return 9;
   }
+}
+
+function initialSubOrder(
+  piece: RentalPiece,
+  existing: StageItem[],
+  pieceMap: Map<string, RentalPiece>,
+): number {
+  const band = getLayerBand(piece);
+  const sameBandCount = existing.filter((it) => {
+    const p = pieceMap.get(it.pieceId);
+    return p ? getLayerBand(p) === band : false;
+  }).length;
+
+  if (band === 300) {
+    const role = inferPieceRole(piece);
+    const base = role === "cylinder_p" ? 55 : role === "cylinder_m" ? 35 : 15;
+    return clampSubOrder(base + sameBandCount * 2);
+  }
+
+  return clampSubOrder(20 + sameBandCount * 2);
 }
 
 function smartInitialPosition(
@@ -207,7 +228,6 @@ function smartInitialPosition(
     };
   }
 
-  // Boleiras, bandejas, vasos, displays: alinhados sobre o tampo das mesas (~54%-62%)
   const decoCount = existing.filter((i) => {
     const p = pieceMap.get(i.pieceId);
     return p ? inferPieceRole(p) === "tabletop" : true;
@@ -440,7 +460,6 @@ function StagePieceVisual({
     );
   }
 
-  // shape === "image": transparente, sem caixa branca, sombra apenas no contorno real dos pixels
   if (piece.image_url) {
     return (
       <img
@@ -466,35 +485,60 @@ interface Props {
   themes: PegueMonteTheme[];
   settings: StoreSettings;
   phone: string;
+  onSummaryChange?: (summary: { total: number; itemCount: number }) => void;
 }
 
-export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
+export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryChange }: Props) {
   const builderPieces = useMemo(() => pieces.filter((p) => p.builder_enabled), [pieces]);
   const activeThemes = useMemo(() => themes.filter((t) => t.active), [themes]);
   const pieceMap = useMemo(() => new Map(builderPieces.map((p) => [p.id, p])), [builderPieces]);
 
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    for (const p of builderPieces) set.add(p.category);
-    return Array.from(set);
+  // Agrupa 100% das peças ativas em exatamente uma etapa
+  const piecesByStep = useMemo(() => {
+    const groups: Record<PieceStepId, RentalPiece[]> = {
+      paineis: [],
+      mesas: [],
+      bandejas: [],
+      extras: [],
+    };
+    for (const p of builderPieces) {
+      groups[getPieceStep(p)].push(p);
+    }
+    return groups;
   }, [builderPieces]);
 
-  const stageBg = settings.builder_bg_url?.trim() || "/builder-bg.jpg";
+  // Etapas dinâmicas: oculta "Tapetes e Extras" automaticamente se não houver peças nessa etapa
+  const steps = useMemo(() => {
+    const list: { id: WizardStepId; shortLabel: string; title: string }[] = [
+      { id: "paineis", shortLabel: "Painéis", title: "Painéis e Tema" },
+      { id: "mesas", shortLabel: "Mesas", title: "Mesas e Cilindros" },
+      { id: "bandejas", shortLabel: "Bandejas", title: "Bandejas e Boleiras" },
+    ];
+    if (piecesByStep.extras.length > 0) {
+      list.push({ id: "extras", shortLabel: "Extras", title: "Tapetes e Extras" });
+    }
+    list.push({ id: "revisar", shortLabel: "Revisar", title: "Revisar e Orçar" });
+    return list;
+  }, [piecesByStep.extras.length]);
+
+  const stageBg = settings.builder_bg_url?.trim() || "/builder-bg.webp";
   const [bgFailed, setBgFailed] = useState(false);
 
   useEffect(() => {
     setBgFailed(false);
   }, [stageBg]);
 
+  const [activeStepId, setActiveStepId] = useState<WizardStepId>("paineis");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedThemeId, setSelectedThemeId] = useState<string>(() => activeThemes[0]?.id ?? COLORS_ONLY_ID);
   const [stageItems, setStageItems] = useState<StageItem[]>([]);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
-  const [activeCategory, setActiveCategory] = useState<string>("Todos");
   const [date, setDate] = useState("");
   const [noDate, setNoDate] = useState(false);
   const [dateError, setDateError] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [sending, setSending] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -505,17 +549,56 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
     startY: number;
   } | null>(null);
 
+  // Hidratação de sessionStorage (mantém a montagem se recarregar a página por engano)
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<StoredBuilderState>;
+        if (Array.isArray(parsed.items)) {
+          const validItems = parsed.items.filter(
+            (it): it is StageItem => Boolean(it && typeof it.pieceId === "string" && pieceMap.has(it.pieceId)),
+          );
+          if (validItems.length > 0) setStageItems(validItems);
+        }
+        if (typeof parsed.selectedThemeId === "string") {
+          const validTheme =
+            parsed.selectedThemeId === COLORS_ONLY_ID || activeThemes.some((t) => t.id === parsed.selectedThemeId);
+          if (validTheme) setSelectedThemeId(parsed.selectedThemeId);
+        }
+        if (typeof parsed.eventDate === "string") setDate(parsed.eventDate);
+        if (typeof parsed.noDate === "boolean") setNoDate(parsed.noDate);
+      }
+    } catch {
+      // ignora erro de storage indisponível
+    } finally {
+      setHydrated(true);
+    }
+    // executa uma vez na montagem
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      const payload: StoredBuilderState = {
+        items: stageItems,
+        selectedThemeId,
+        eventDate: date,
+        noDate,
+      };
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignora storage indisponível
+    }
+  }, [hydrated, stageItems, selectedThemeId, date, noDate]);
+
   const activeTheme = useMemo(
     () => (selectedThemeId === COLORS_ONLY_ID ? null : (activeThemes.find((t) => t.id === selectedThemeId) ?? null)),
     [activeThemes, selectedThemeId],
   );
 
   const activePalette = activeTheme?.palette_colors.length ? activeTheme.palette_colors : DEFAULT_PALETTE;
-
-  const visiblePieces = useMemo(
-    () => (activeCategory === "Todos" ? builderPieces : builderPieces.filter((p) => p.category === activeCategory)),
-    [activeCategory, builderPieces],
-  );
 
   const pieceCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -524,6 +607,15 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
     }
     return counts;
   }, [stageItems]);
+
+  const stepCounts = useMemo(() => {
+    const counts: Record<PieceStepId, number> = { paineis: 0, mesas: 0, bandejas: 0, extras: 0 };
+    for (const item of stageItems) {
+      const piece = pieceMap.get(item.pieceId);
+      if (piece) counts[getPieceStep(piece)] += 1;
+    }
+    return counts;
+  }, [stageItems, pieceMap]);
 
   const groupedSummary = useMemo(() => {
     const map = new Map<string, { piece: RentalPiece; quantity: number }>();
@@ -543,6 +635,31 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
   );
   const themePrice = activeTheme && activeTheme.theme_price > 0 ? activeTheme.theme_price : 0;
   const grandTotal = piecesTotal + themePrice;
+
+  useEffect(() => {
+    onSummaryChange?.({ total: grandTotal, itemCount: stageItems.length });
+  }, [grandTotal, stageItems.length, onSummaryChange]);
+
+  const currentStepIndex = Math.max(
+    0,
+    steps.findIndex((s) => s.id === activeStepId),
+  );
+  const currentStep = steps[currentStepIndex] ?? steps[0]!;
+  const isFirstStep = currentStepIndex === 0;
+  const isLastStep = currentStepIndex === steps.length - 1;
+  const nextStep = !isLastStep ? steps[currentStepIndex + 1] : null;
+  const prevStep = !isFirstStep ? steps[currentStepIndex - 1] : null;
+
+  const filteredStepPieces = useMemo(() => {
+    if (activeStepId === "revisar") return [];
+    const list = piecesByStep[activeStepId] ?? [];
+    const q = stripAccents(searchQuery.trim());
+    if (!q) return list;
+    return list.filter((p) => {
+      const hay = stripAccents(`${p.name} ${p.category} ${p.notes ?? ""}`);
+      return hay.includes(q);
+    });
+  }, [activeStepId, piecesByStep, searchQuery]);
 
   const selectedItem = stageItems.find((i) => i.uid === selectedUid) ?? null;
   const selectedPiece = selectedItem ? (pieceMap.get(selectedItem.pieceId) ?? null) : null;
@@ -564,6 +681,25 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
       setSelectedUid(nextUid);
       setConfirmClear(false);
       return [...prev, item];
+    });
+  };
+
+  const removeOnePiece = (pieceId: string) => {
+    setStageItems((prev) => {
+      const idx = [...prev].reverse().findIndex((it) => it.pieceId === pieceId);
+      if (idx === -1) return prev;
+      const realIndex = prev.length - 1 - idx;
+      const removed = prev[realIndex];
+      if (removed && removed.uid === selectedUid) setSelectedUid(null);
+      return prev.filter((_, i) => i !== realIndex);
+    });
+  };
+
+  const removeAllOfPiece = (pieceId: string) => {
+    setStageItems((prev) => {
+      const next = prev.filter((it) => it.pieceId !== pieceId);
+      if (selectedUid && !next.some((it) => it.uid === selectedUid)) setSelectedUid(null);
+      return next;
     });
   };
 
@@ -640,6 +776,22 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
     setStageItems((prev) => applyPresetLayout(prev, preset, pieceMap));
   };
 
+  const clearStage = () => {
+    setStageItems([]);
+    setSelectedUid(null);
+    setConfirmClear(false);
+    try {
+      window.sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignora
+    }
+  };
+
+  const goToStep = (id: WizardStepId) => {
+    setActiveStepId(id);
+    setSearchQuery("");
+  };
+
   const handleSendWhatsApp = async () => {
     if (groupedSummary.length === 0) {
       toast.error("Adicione pelo menos uma peça ao palco antes de consultar.");
@@ -688,117 +840,71 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
     }
   };
 
-  if (builderPieces.length === 0) return null;
+  if (builderPieces.length === 0) {
+    return (
+      <div className="container-page py-16 text-center">
+        <p className="text-muted-foreground">Ainda não há peças habilitadas no montador.</p>
+      </div>
+    );
+  }
 
   return (
-    <section id="monte-seu-kit" className="scroll-mt-24 border-t border-border bg-background py-20 md:py-28">
-      <div className="container-page">
-        <div className="max-w-2xl">
-          <p className="eyebrow">Montador Interativo</p>
-          <h2 className="mt-4 text-4xl leading-tight sm:text-5xl">Monte seu Pegue e Monte</h2>
-          <p className="mt-4 text-muted-foreground">
-            Escolha o tema, adicione as peças do nosso acervo, arraste para montar do seu jeito e veja o valor estimado
-            em tempo real.
-          </p>
-        </div>
-
-        {/* Passo 1 — Escolha o Tema */}
-        <div className="mt-10">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mauve">1. Escolha o tema</p>
-          <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
-            <button
-              type="button"
-              onClick={() => setSelectedThemeId(COLORS_ONLY_ID)}
-              className={`flex shrink-0 cursor-pointer items-center gap-3 rounded-md border bg-surface px-3.5 py-2.5 text-left transition-all ${
-                selectedThemeId === COLORS_ONLY_ID
-                  ? "border-primary ring-1 ring-primary"
-                  : "border-border hover:border-mauve"
-              }`}
-            >
-              <span className="flex size-11 items-center justify-center rounded-sm bg-accent text-primary">
-                <Palette className="size-5" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-foreground">Apenas cores</p>
-                <p className="text-xs text-muted-foreground">Sem estampa</p>
-              </div>
-            </button>
-
-            {activeThemes.map((theme) => {
-              const isSelected = selectedThemeId === theme.id;
-              return (
-                <button
-                  key={theme.id}
-                  type="button"
-                  onClick={() => setSelectedThemeId(theme.id)}
-                  className={`flex shrink-0 cursor-pointer items-center gap-3 rounded-md border bg-surface px-3.5 py-2.5 text-left transition-all ${
-                    isSelected ? "border-primary ring-1 ring-primary" : "border-border hover:border-mauve"
-                  }`}
-                >
-                  <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-border bg-accent/40">
-                    {theme.panel_image_url ? (
-                      <img src={theme.panel_image_url} alt="" className="size-full object-cover" />
-                    ) : (
-                      <Sparkles className="size-5 text-mauve" />
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-foreground">{theme.name}</p>
-                    <div className="mt-1 flex items-center gap-1.5">
-                      {theme.palette_colors.slice(0, 3).map((hex, i) => (
-                        <span
-                          key={`${hex}-${i}`}
-                          className="size-3 rounded-full border border-black/15"
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
-                      {theme.theme_price > 0 && (
-                        <span className="ml-1 text-[0.68rem] font-medium text-primary">
-                          +{formatPrice(theme.theme_price)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Passo 2 + Passo 4 (Palco + Resumo) */}
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1.35fr_0.65fr] lg:items-start">
-          <div>
+    <div id="monte-seu-kit" className="pb-24 lg:pb-12">
+      <div className="container-page pt-5 md:pt-7">
+        {/* Layout Estúdio: 58% Palco à esquerda (sticky desktop) | 42% Painel de Etapas à direita */}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)] lg:items-start">
+          {/* COLUNA ESQUERDA — PALCO INTERATIVO */}
+          <div className="lg:sticky lg:top-20">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mauve">
-                2. Palco de montagem (arraste as peças)
+              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-mauve">
+                Palco de montagem (arraste as peças)
               </p>
               <div className="flex flex-wrap items-center gap-1.5">
-                <Button type="button" variant="outline" size="sm" onClick={() => applyPreset("classic")} disabled={stageItems.length === 0}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => applyPreset("classic")}
+                  disabled={stageItems.length === 0}
+                >
                   Clássico Central
                 </Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => applyPreset("asymmetric")} disabled={stageItems.length === 0}>
-                  Assimétrico Moderno
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => applyPreset("asymmetric")}
+                  disabled={stageItems.length === 0}
+                >
+                  Assimétrico
                 </Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => applyPreset("compact")} disabled={stageItems.length === 0}>
-                  Compacto / Mini Table
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => applyPreset("compact")}
+                  disabled={stageItems.length === 0}
+                >
+                  Mini Table
                 </Button>
                 {stageItems.length > 0 && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="text-muted-foreground hover:text-destructive"
+                    className="h-8 text-xs text-muted-foreground hover:text-destructive"
                     onClick={() => {
                       if (!confirmClear) {
                         setConfirmClear(true);
                         return;
                       }
-                      setStageItems([]);
-                      setSelectedUid(null);
-                      setConfirmClear(false);
+                      clearStage();
                     }}
                   >
-                    <Trash2 className="size-3.5" /> {confirmClear ? "Confirmar limpar?" : "Limpar palco"}
+                    <Trash2 className="size-3.5" /> {confirmClear ? "Confirmar?" : "Limpar"}
                   </Button>
                 )}
               </div>
@@ -811,13 +917,12 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
                 setSelectedUid(null);
                 setConfirmClear(false);
               }}
-              className="relative isolate z-0 mt-3 aspect-4/3 w-full select-none overflow-hidden rounded-md border border-border shadow-soft"
+              className="relative isolate z-0 mt-2.5 aspect-4/3 w-full select-none overflow-hidden rounded-md border border-border shadow-soft"
               style={{
                 background:
                   "radial-gradient(ellipse at 50% 25%, #FFFFFF 0%, #F7F1F0 58%, #EAE1DE 78%), linear-gradient(180deg, #FBF8F7 0%, #EFE8E6 78%, #DFD4CA 78.2%, #CDBBAE 100%)",
               }}
             >
-              {/* Fundo de estúdio fallback (parede clara iluminada + rodapé + piso neutro amadeirado) */}
               {bgFailed || !stageBg ? (
                 <>
                   <div
@@ -828,18 +933,15 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
                         "radial-gradient(circle at 50% 20%, rgba(255,255,255,0.9) 0%, rgba(246,240,239,0.95) 60%, rgba(235,226,223,1) 100%)",
                     }}
                   />
-                  {/* Rodapé realista */}
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-0 top-[75.5%] h-[2.5%] border-y border-black/10 bg-[#F9F6F5] shadow-[0_2px_4px_rgba(0,0,0,0.06)]"
                   />
-                  {/* Piso amadeirado suave */}
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-0 bottom-0 h-[22%]"
                     style={{
-                      background:
-                        "linear-gradient(180deg, #D9C9BC 0%, #CEBAA9 55%, #C3AC98 100%)",
+                      background: "linear-gradient(180deg, #D9C9BC 0%, #CEBAA9 55%, #C3AC98 100%)",
                     }}
                   />
                 </>
@@ -860,8 +962,8 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
                   <p className="mt-3 font-display text-2xl text-primary">Seu palco está pronto</p>
                   <p className="mt-1 max-w-sm text-xs text-muted-foreground">
                     <span className="hidden md:inline">Clique</span>
-                    <span className="md:hidden">Toque</span> em “+ Adicionar” nas peças abaixo para montar seu Pegue e
-                    Monte. Depois, arraste cada peça livremente ou use as posições pré-selecionadas.
+                    <span className="md:hidden">Toque</span> em “+ Adicionar” nas etapas ao lado para montar seu Pegue
+                    e Monte. Depois, arraste cada peça livremente ou use os layouts prontos.
                   </p>
                 </div>
               )}
@@ -936,7 +1038,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
               })}
             </div>
 
-            {/* Barra de controles do item selecionado */}
+            {/* Controles da peça selecionada */}
             {selectedItem && selectedPiece && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3.5 py-2.5 text-xs">
                 <span className="font-semibold text-primary">{selectedPiece.name}</span>
@@ -974,7 +1076,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
                     <Minus className="size-3.5" />
                   </Button>
                   <span className="px-1 font-medium tabular-nums text-muted-foreground">
-                    {Math.fround(selectedItem.scale * 100)}%
+                    {Math.round(selectedItem.scale * 100)}%
                   </span>
                   <Button
                     type="button"
@@ -1037,6 +1139,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
                     variant="ghost"
                     size="sm"
                     className="h-8 px-2 text-destructive hover:text-destructive"
+                    aria-label="Remover peça selecionada"
                     onClick={removeSelected}
                   >
                     <Trash2 className="size-3.5" />
@@ -1046,163 +1149,435 @@ export function CustomKitBuilder({ pieces, themes, settings, phone }: Props) {
             )}
           </div>
 
-          {/* Passo 4 — Resumo de Preços e WhatsApp */}
-          <aside className="rounded-md border border-border bg-surface p-5 shadow-xs lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mauve">Resumo da montagem</p>
-              <Layers className="size-4 text-mauve" />
-            </div>
-
-            <div className="mt-4 border-b border-border pb-3 text-sm">
-              <p className="text-xs text-muted-foreground">Tema selecionado</p>
-              <div className="mt-0.5 flex items-baseline justify-between gap-2">
-                <p className="font-semibold text-foreground">
-                  {activeTheme ? activeTheme.name : "Apenas cores (sem estampa)"}
-                </p>
-                {themePrice > 0 && <span className="text-xs font-medium text-primary">+{formatPrice(themePrice)}</span>}
-              </div>
-            </div>
-
-            {groupedSummary.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Nenhuma peça adicionada ainda. Escolha peças abaixo para ver o orçamento.
-              </p>
-            ) : (
-              <ul className="mt-3 max-h-60 space-y-2 overflow-y-auto pr-1 text-sm">
-                {groupedSummary.map(({ piece, quantity }) => (
-                  <li key={piece.id} className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 truncate text-foreground">
-                      <strong className="font-semibold text-primary">{quantity}x</strong> {piece.name}
-                    </span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">
-                      {formatPrice(piece.unit_price * quantity)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="mt-4 flex items-baseline justify-between border-t border-border pt-4">
-              <span className="text-sm font-medium text-muted-foreground">Total estimado</span>
-              <span className="font-display text-3xl font-semibold text-primary">{formatPrice(grandTotal)}</span>
-            </div>
-
-            <div className="mt-5">
-              <label htmlFor="custom-kit-date" className="text-xs font-semibold text-foreground">
-                Data do evento {!noDate && <span className="text-destructive">*</span>}
-              </label>
-              <Input
-                id="custom-kit-date"
-                type="date"
-                min={todayIso()}
-                disabled={noDate}
-                value={noDate ? "" : date}
-                aria-invalid={dateError}
-                aria-describedby={dateError ? "custom-kit-date-error" : undefined}
-                onChange={(e) => {
-                  setDate(e.target.value);
-                  setDateError(false);
-                }}
-                className="mt-1.5 h-11 bg-background disabled:opacity-50"
-              />
-              <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
-                <input
-                  type="checkbox"
-                  checked={noDate}
-                  onChange={(e) => {
-                    setNoDate(e.target.checked);
-                    if (e.target.checked) setDateError(false);
-                  }}
-                  className="size-4 cursor-pointer rounded-xs border-border accent-primary"
-                />
-                Ainda não tenho data definida
-              </label>
-              {dateError && (
-                <p id="custom-kit-date-error" role="alert" className="mt-1 text-xs text-destructive">
-                  Informe a data do evento ou marque “Ainda não tenho data definida”.
-                </p>
-              )}
-            </div>
-
-            <Button
-              type="button"
-              variant="whatsapp"
-              size="xl"
-              disabled={sending || groupedSummary.length === 0}
-              onClick={() => void handleSendWhatsApp()}
-              className="mt-4 min-h-[44px] w-full whitespace-normal"
+          {/* COLUNA DIREITA — PAINEL PASSO A PASSO */}
+          <div className="flex flex-col rounded-md border border-border bg-surface shadow-xs">
+            {/* Stepper horizontal clicável */}
+            <nav
+              aria-label="Etapas da montagem"
+              className="flex gap-1.5 overflow-x-auto border-b border-border p-3 [scrollbar-width:none]"
             >
-              {sending ? (
+              {steps.map((step, index) => {
+                const isActive = step.id === activeStepId;
+                const count = step.id === "revisar" ? stageItems.length : stepCounts[step.id];
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    aria-current={isActive ? "step" : undefined}
+                    onClick={() => goToStep(step.id)}
+                    className={`inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      isActive
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:border-primary/60"
+                    }`}
+                  >
+                    <span
+                      className={`flex size-4 items-center justify-center rounded-full text-[0.65rem] font-semibold ${
+                        isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-accent text-primary"
+                      }`}
+                    >
+                      {index + 1}
+                    </span>
+                    <span>{step.shortLabel}</span>
+                    {count > 0 && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums ${
+                          isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-accent text-primary"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Conteúdo da etapa com rolagem interna no desktop */}
+            <div className="p-4 sm:p-5 lg:max-h-[60vh] lg:overflow-y-auto">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="font-display text-2xl text-primary">
+                  {currentStepIndex + 1}. {currentStep.title}
+                </h2>
+                {activeStepId !== "revisar" && (
+                  <span className="text-xs text-muted-foreground">
+                    {filteredStepPieces.length} {filteredStepPieces.length === 1 ? "opção" : "opções"}
+                  </span>
+                )}
+              </div>
+
+              {activeStepId !== "revisar" ? (
                 <>
-                  <Loader2 className="animate-spin" /> Preparando imagem e WhatsApp…
+                  {/* Seletor compacto de Tema / Paleta na Etapa 1 */}
+                  {activeStepId === "paineis" && (
+                    <div className="mt-4">
+                      <p className="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-mauve">
+                        Tema e paleta de cores
+                      </p>
+                      <div className="mt-2 flex gap-2 overflow-x-auto pb-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedThemeId(COLORS_ONLY_ID)}
+                          className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 py-2 text-left transition-all ${
+                            selectedThemeId === COLORS_ONLY_ID
+                              ? "border-primary ring-1 ring-primary"
+                              : "border-border hover:border-mauve"
+                          }`}
+                        >
+                          <span className="flex size-8 items-center justify-center rounded-sm bg-accent text-primary">
+                            <Palette className="size-4" />
+                          </span>
+                          <div>
+                            <p className="text-xs font-semibold text-foreground">Apenas cores</p>
+                            <p className="text-[0.65rem] text-muted-foreground">Sem estampa</p>
+                          </div>
+                        </button>
+
+                        {activeThemes.map((theme) => {
+                          const isSelected = selectedThemeId === theme.id;
+                          return (
+                            <button
+                              key={theme.id}
+                              type="button"
+                              onClick={() => setSelectedThemeId(theme.id)}
+                              className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 py-2 text-left transition-all ${
+                                isSelected ? "border-primary ring-1 ring-primary" : "border-border hover:border-mauve"
+                              }`}
+                            >
+                              <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-border bg-accent/40">
+                                {theme.panel_image_url ? (
+                                  <img src={theme.panel_image_url} alt="" className="size-full object-cover" />
+                                ) : (
+                                  <Sparkles className="size-4 text-mauve" />
+                                )}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="max-w-[8rem] truncate text-xs font-semibold text-foreground">
+                                  {theme.name}
+                                </p>
+                                <div className="mt-0.5 flex items-center gap-1">
+                                  {theme.palette_colors.slice(0, 3).map((hex, i) => (
+                                    <span
+                                      key={`${hex}-${i}`}
+                                      className="size-2.5 rounded-full border border-black/15"
+                                      style={{ backgroundColor: hex }}
+                                    />
+                                  ))}
+                                  {theme.theme_price > 0 && (
+                                    <span className="ml-0.5 text-[0.65rem] font-medium text-primary">
+                                      +{formatPrice(theme.theme_price)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Busca rápida dentro da etapa */}
+                  <div className="relative mt-4">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Buscar por nome, cor ou tema…"
+                      aria-label={`Buscar peças em ${currentStep.title}`}
+                      className="h-10 bg-background pl-9 pr-8 text-sm"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        aria-label="Limpar busca"
+                        onClick={() => setSearchQuery("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer p-1 text-muted-foreground hover:text-primary"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Grade compacta de 2 colunas das peças da etapa */}
+                  {filteredStepPieces.length === 0 ? (
+                    <p className="mt-6 rounded-md border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
+                      {searchQuery
+                        ? `Nenhuma peça encontrada para “${searchQuery}” nesta etapa.`
+                        : "Nenhuma peça cadastrada nesta etapa. Você pode pular para a próxima."}
+                    </p>
+                  ) : (
+                    <ul className="mt-4 grid grid-cols-2 gap-3">
+                      {filteredStepPieces.map((piece) => {
+                        const qty = pieceCounts.get(piece.id) ?? 0;
+                        return (
+                          <li
+                            key={piece.id}
+                            className={`relative flex flex-col justify-between rounded-md border p-2.5 transition-colors ${
+                              qty > 0 ? "border-primary/70 bg-accent/25" : "border-border bg-background/60"
+                            }`}
+                          >
+                            {qty > 0 && (
+                              <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-primary text-[0.68rem] font-semibold text-primary-foreground">
+                                {qty}
+                              </span>
+                            )}
+                            <div>
+                              <div className="flex aspect-square items-center justify-center overflow-hidden rounded-sm bg-surface p-2">
+                                {piece.image_url ? (
+                                  <img
+                                    src={piece.image_url}
+                                    alt={piece.name}
+                                    loading="lazy"
+                                    className="size-full object-contain"
+                                  />
+                                ) : (
+                                  <ShapePreviewIcon shape={piece.piece_shape} />
+                                )}
+                              </div>
+                              <p className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-foreground">
+                                {piece.name}
+                              </p>
+                              <p className="mt-0.5 text-xs font-medium text-primary">
+                                {formatPrice(piece.unit_price)}
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="soft"
+                              size="sm"
+                              aria-label={`Adicionar ${piece.name} ao palco`}
+                              onClick={() => addPiece(piece)}
+                              className="mt-2.5 min-h-[40px] w-full text-xs"
+                            >
+                              <Plus className="size-3.5" /> Adicionar
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </>
               ) : (
-                <>
-                  <WhatsAppIcon /> Consultar disponibilidade no WhatsApp
-                </>
-              )}
-            </Button>
-          </aside>
-        </div>
-
-        {/* Passo 3 — Seletor de Peças */}
-        <div className="mt-12">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mauve">
-              3. Adicione peças do acervo
-            </p>
-            <FilterTabs
-              label="Filtrar peças por categoria"
-              options={["Todos", ...categories]}
-              active={activeCategory}
-              onChange={setActiveCategory}
-            />
-          </div>
-
-          <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {visiblePieces.map((piece) => {
-              const qty = pieceCounts.get(piece.id) ?? 0;
-              return (
-                <li
-                  key={piece.id}
-                  className={`relative flex flex-col justify-between rounded-md border bg-surface p-3 transition-colors ${
-                    qty > 0 ? "border-primary/70" : "border-border"
-                  }`}
-                >
-                  {qty > 0 && (
-                    <span className="absolute right-2 top-2 flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-                      {qty}
-                    </span>
-                  )}
-                  <div>
-                    <div className="flex aspect-square items-center justify-center overflow-hidden rounded-sm bg-background/80 p-2">
-                      {piece.image_url ? (
-                        <img src={piece.image_url} alt={piece.name} loading="lazy" className="size-full object-contain" />
-                      ) : (
-                        <ShapePreviewIcon shape={piece.piece_shape} />
+                /* ETAPA 5 — REVISAR E ORÇAR */
+                <div className="mt-4 space-y-5">
+                  <div className="rounded-md border border-border bg-background/70 p-3.5 text-sm">
+                    <p className="text-xs text-muted-foreground">Tema selecionado</p>
+                    <div className="mt-0.5 flex items-baseline justify-between gap-2">
+                      <p className="font-semibold text-foreground">
+                        {activeTheme ? activeTheme.name : "Apenas cores (sem estampa)"}
+                      </p>
+                      {themePrice > 0 && (
+                        <span className="text-xs font-medium text-primary">+{formatPrice(themePrice)}</span>
                       )}
                     </div>
-                    <p className="mt-2.5 line-clamp-2 text-xs font-semibold leading-snug text-foreground">
-                      {piece.name}
-                    </p>
-                    <p className="mt-0.5 text-xs font-medium text-primary">{formatPrice(piece.unit_price)}</p>
                   </div>
+
+                  {groupedSummary.length === 0 ? (
+                    <div className="rounded-md border border-dashed border-border px-4 py-8 text-center">
+                      <p className="text-sm text-muted-foreground">
+                        Nenhuma peça adicionada ao palco ainda.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() => goToStep("paineis")}
+                      >
+                        Começar pelos Painéis
+                      </Button>
+                    </div>
+                  ) : (
+                    <ul className="divide-y divide-border rounded-md border border-border bg-background/50">
+                      {groupedSummary.map(({ piece, quantity }) => (
+                        <li key={piece.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-3 text-sm">
+                          <div className="min-w-0">
+                            <p className="line-clamp-2 font-medium leading-snug text-foreground">{piece.name}</p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {formatPrice(piece.unit_price)} un. ·{" "}
+                              <strong className="font-semibold text-primary">
+                                {formatPrice(piece.unit_price * quantity)}
+                              </strong>
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="soft"
+                              size="icon"
+                              className="size-8"
+                              aria-label={`Remover uma unidade de ${piece.name}`}
+                              onClick={() => removeOnePiece(piece.id)}
+                            >
+                              <Minus className="size-3.5" />
+                            </Button>
+                            <span className="w-6 text-center text-xs font-semibold tabular-nums">{quantity}</span>
+                            <Button
+                              type="button"
+                              variant="soft"
+                              size="icon"
+                              className="size-8"
+                              aria-label={`Adicionar mais uma unidade de ${piece.name}`}
+                              onClick={() => addPiece(piece)}
+                            >
+                              <Plus className="size-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 text-muted-foreground hover:text-destructive"
+                              aria-label={`Remover todas as unidades de ${piece.name}`}
+                              onClick={() => removeAllOfPiece(piece.id)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div>
+                    <label htmlFor="custom-kit-date" className="text-xs font-semibold text-foreground">
+                      Data do evento {!noDate && <span className="text-destructive">*</span>}
+                    </label>
+                    <Input
+                      id="custom-kit-date"
+                      type="date"
+                      min={todayIso()}
+                      disabled={noDate}
+                      value={noDate ? "" : date}
+                      aria-invalid={dateError}
+                      aria-describedby={dateError ? "custom-kit-date-error" : undefined}
+                      onChange={(e) => {
+                        setDate(e.target.value);
+                        setDateError(false);
+                      }}
+                      className="mt-1.5 h-11 bg-background disabled:opacity-50"
+                    />
+                    <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={noDate}
+                        onChange={(e) => {
+                          setNoDate(e.target.checked);
+                          if (e.target.checked) setDateError(false);
+                        }}
+                        className="size-4 cursor-pointer rounded-xs border-border accent-primary"
+                      />
+                      Ainda não tenho data definida
+                    </label>
+                    {dateError && (
+                      <p id="custom-kit-date-error" role="alert" className="mt-1 text-xs text-destructive">
+                        Informe a data do evento ou marque “Ainda não tenho data definida”.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-baseline justify-between border-t border-border pt-4">
+                    <span className="text-sm font-medium text-muted-foreground">Total estimado</span>
+                    <span className="font-display text-3xl font-semibold text-primary">{formatPrice(grandTotal)}</span>
+                  </div>
+
                   <Button
                     type="button"
-                    variant="soft"
-                    size="sm"
-                    aria-label={`Adicionar ${piece.name} ao palco`}
-                    onClick={() => addPiece(piece)}
-                    className="mt-3 min-h-[44px] w-full text-xs md:min-h-[36px]"
+                    variant="whatsapp"
+                    size="xl"
+                    disabled={sending || groupedSummary.length === 0}
+                    onClick={() => void handleSendWhatsApp()}
+                    className="min-h-[48px] w-full whitespace-normal"
                   >
-                    <Plus className="size-3.5" /> Adicionar
+                    {sending ? (
+                      <>
+                        <Loader2 className="animate-spin" /> Preparando imagem e WhatsApp…
+                      </>
+                    ) : (
+                      <>
+                        <WhatsAppIcon /> Enviar montagem no WhatsApp
+                      </>
+                    )}
                   </Button>
-                </li>
-              );
-            })}
-          </ul>
+                </div>
+              )}
+            </div>
+
+            {/* Rodapé fixo do painel (Desktop) */}
+            <div className="hidden items-center justify-between gap-3 border-t border-border bg-background/60 px-5 py-3.5 lg:flex">
+              <div>
+                <p className="text-[0.68rem] uppercase tracking-[0.14em] text-muted-foreground">Total estimado</p>
+                <p className="font-display text-2xl font-semibold text-primary">{formatPrice(grandTotal)}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {prevStep && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => goToStep(prevStep.id)}>
+                    <ArrowLeft className="size-3.5" /> Anterior
+                  </Button>
+                )}
+                {nextStep && (
+                  <Button type="button" size="sm" onClick={() => goToStep(nextStep.id)}>
+                    {nextStep.id === "revisar" ? "Revisar e Orçar" : `Próximo: ${nextStep.shortLabel}`}{" "}
+                    <ArrowRight className="size-3.5" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-    </section>
+
+      {/* Barra inferior fixa no Mobile */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[0.65rem] uppercase tracking-[0.14em] text-muted-foreground">
+              Total ({stageItems.length} {stageItems.length === 1 ? "peça" : "peças"})
+            </p>
+            <p className="font-display text-xl font-semibold text-primary">{formatPrice(grandTotal)}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            {prevStep && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-[44px]"
+                onClick={() => goToStep(prevStep.id)}
+              >
+                <ArrowLeft className="size-4" />
+                <span className="sr-only sm:not-sr-only">Anterior</span>
+              </Button>
+            )}
+            {nextStep ? (
+              <Button
+                type="button"
+                size="sm"
+                className="min-h-[44px]"
+                onClick={() => goToStep(nextStep.id)}
+              >
+                {nextStep.id === "revisar" ? "Revisar e Orçar" : "Próximo"} <ArrowRight className="size-4" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="whatsapp"
+                size="sm"
+                disabled={sending || groupedSummary.length === 0}
+                onClick={() => void handleSendWhatsApp()}
+                className="min-h-[44px]"
+              >
+                {sending ? <Loader2 className="size-4 animate-spin" /> : <WhatsAppIcon className="size-4" />}
+                Enviar
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

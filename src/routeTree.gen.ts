@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as MontarKitRouteImport } from './routes/montar-kit'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MontarKitRoute = MontarKitRouteImport.update({
+  id: '/montar-kit',
+  path: '/montar-kit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -38,12 +44,14 @@ const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/montar-kit': typeof MontarKitRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/montar-kit': typeof MontarKitRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
@@ -51,20 +59,29 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/montar-kit': typeof MontarKitRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/reset-password' | '/api/public/media/$'
+  fullPaths:
+    '/' | '/admin' | '/montar-kit' | '/reset-password' | '/api/public/media/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/reset-password' | '/api/public/media/$'
-  id: '__root__' | '/' | '/admin' | '/reset-password' | '/api/public/media/$'
+  to: '/' | '/admin' | '/montar-kit' | '/reset-password' | '/api/public/media/$'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/montar-kit'
+    | '/reset-password'
+    | '/api/public/media/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  MontarKitRoute: typeof MontarKitRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
@@ -83,6 +100,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/montar-kit': {
+      id: '/montar-kit'
+      path: '/montar-kit'
+      fullPath: '/montar-kit'
+      preLoaderRoute: typeof MontarKitRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -105,6 +129,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  MontarKitRoute: MontarKitRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
