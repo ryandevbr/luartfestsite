@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { ImagePlus, Loader2, Package, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { CheckSquare, ImagePlus, Loader2, Package, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
 import { ConfirmDelete, saveErrorMessage } from "@/components/admin/ConfirmDelete";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PIECE_CATEGORIES } from "@/config/store.config";
+import { useBulkSelection } from "@/hooks/useBulkSelection";
 import { piecesQuery, productsQuery } from "@/lib/queries";
 import { removeSolidBackground } from "@/lib/removeBackground";
 import { formatPrice } from "@/lib/whatsapp";
@@ -20,6 +22,7 @@ import {
   MAX_IMAGE_BYTES,
   createPiece,
   deletePiece,
+  deleteRentalPiecesBulk,
   removeImage,
   updatePiece,
   uploadImage,
@@ -128,6 +131,10 @@ export function AdminPieces() {
   const { data: pieces = [], isLoading } = useQuery(piecesQuery);
   const [form, setForm] = useState<FormState | null>(null);
   const [toDelete, setToDelete] = useState<RentalPiece | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+
+  const pieceIds = useMemo(() => pieces.map((p) => p.id), [pieces]);
+  const selection = useBulkSelection(pieceIds);
 
   // Estado do recorte instantâneo em memória (sobe para o Storage apenas ao salvar)
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -238,10 +245,27 @@ export function AdminPieces() {
     mutationFn: async (piece: RentalPiece) => {
       await deletePiece(piece.id);
       await removeImage(piece.image_url);
+      return piece.id;
     },
-    onSuccess: async () => {
+    onSuccess: async (deletedId) => {
+      selection.removeId(deletedId);
       await refresh();
       toast.success("Peça excluída.");
+    },
+    onError: (error) => toast.error(saveErrorMessage(error)),
+  });
+
+  const removeBulk = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const selectedPieces = pieces.filter((p) => ids.includes(p.id));
+      const imageUrls = selectedPieces.map((p) => p.image_url);
+      await deleteRentalPiecesBulk(ids, imageUrls);
+      return ids.length;
+    },
+    onSuccess: async (count) => {
+      selection.clear();
+      await refresh();
+      toast.success(count === 1 ? "1 peça excluída." : `${count} peças excluídas.`);
     },
     onError: (error) => toast.error(saveErrorMessage(error)),
   });
@@ -305,23 +329,40 @@ export function AdminPieces() {
 
   return (
     <div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-3xl">Acervo de peças</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Peças avulsas usadas nos kits prontos e no Montador Pegue e Monte.
           </p>
         </div>
-        <Button
-          onClick={() => {
-            resetCutoutState();
-            setAutoRemoveBg(true);
-            setForm(empty);
-          }}
-        >
-          <Plus /> Nova peça
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {pieces.length > 0 && (
+            <Button type="button" variant="outline" size="sm" onClick={selection.toggleAll}>
+              <CheckSquare className="size-4" />
+              {selection.isAllSelected ? "Desmarcar todos" : "Selecionar todos"}
+            </Button>
+          )}
+          <Button
+            onClick={() => {
+              resetCutoutState();
+              setAutoRemoveBg(true);
+              setForm(empty);
+            }}
+          >
+            <Plus /> Nova peça
+          </Button>
+        </div>
       </div>
+
+      <BulkActionBar
+        selectedCount={selection.selectedCount}
+        isAllSelected={selection.isAllSelected}
+        deleting={removeBulk.isPending}
+        onToggleAll={selection.toggleAll}
+        onClear={selection.clear}
+        onDelete={() => setConfirmBulkDelete(true)}
+      />
 
       {isLoading ? (
         <p className="mt-8 text-sm text-muted-foreground">Carregando…</p>
@@ -330,57 +371,77 @@ export function AdminPieces() {
           Nenhuma peça cadastrada. Comece pelo botão “Nova peça”.
         </p>
       ) : (
-        <ul className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {pieces.map((piece) => (
-            <li key={piece.id} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-surface p-3">
-              <div className="flex size-16 items-center justify-center overflow-hidden rounded-sm border border-border bg-surface">
-                {piece.image_url ? <img src={piece.image_url} alt="" loading="lazy" className="size-full object-contain" /> : <Package className="size-6 text-mauve" />}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">{piece.name}</p>
-                <p className="text-xs text-mauve">{piece.category}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-medium text-primary">{formatPrice(piece.unit_price)}</span>
-                  {piece.builder_enabled && (
-                    <span className="rounded-full bg-accent px-2 py-0.5 text-[0.65rem] font-medium text-primary">
-                      No montador · {piece.default_width_pct}%
-                    </span>
-                  )}
-                </div>
-                {piece.notes && <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{piece.notes}</p>}
-              </div>
-              <div className="flex flex-col gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Editar ${piece.name}`}
-                  onClick={() => {
-                    resetCutoutState();
-                    setAutoRemoveBg(true);
-                    setForm({
-                      id: piece.id,
-                      name: piece.name,
-                      category: piece.category,
-                      image_url: piece.image_url ?? null,
-                      notes: piece.notes ?? "",
-                      unit_price: String(piece.unit_price ?? 0),
-                      builder_enabled: piece.builder_enabled ?? true,
-                      piece_shape: piece.piece_shape ?? "image",
-                      default_width_pct: Math.min(60, Math.max(5, piece.default_width_pct ?? 9)),
-                      layer_order: normalizeLayerValue(piece.layer_order),
-                      layerTouched: true,
-                      originalImage: piece.image_url ?? null,
-                    });
-                  }}
+        <ul className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {pieces.map((piece) => {
+            const selected = selection.isSelected(piece.id);
+            return (
+              <li
+                key={piece.id}
+                className={`grid grid-cols-[auto_4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-md border p-3 transition-colors ${
+                  selected ? "border-primary bg-accent/45 ring-1 ring-primary/30" : "border-border bg-surface"
+                }`}
+              >
+                <label
+                  className="flex cursor-pointer items-center justify-center p-1.5"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <Pencil />
-                </Button>
-                <Button variant="ghost" size="icon" aria-label={`Excluir ${piece.name}`} onClick={() => setToDelete(piece)}>
-                  <Trash2 />
-                </Button>
-              </div>
-            </li>
-          ))}
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={() => selection.toggle(piece.id)}
+                    aria-label={`Selecionar ${piece.name}`}
+                    className="size-4 cursor-pointer rounded-xs border-border accent-primary"
+                  />
+                </label>
+                <div className="flex size-16 items-center justify-center overflow-hidden rounded-sm border border-border bg-surface">
+                  {piece.image_url ? <img src={piece.image_url} alt="" loading="lazy" className="size-full object-contain" /> : <Package className="size-6 text-mauve" />}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold">{piece.name}</p>
+                  <p className="text-xs text-mauve">{piece.category}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-medium text-primary">{formatPrice(piece.unit_price)}</span>
+                    {piece.builder_enabled && (
+                      <span className="rounded-full bg-accent px-2 py-0.5 text-[0.65rem] font-medium text-primary">
+                        No montador · {piece.default_width_pct}%
+                      </span>
+                    )}
+                  </div>
+                  {piece.notes && <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{piece.notes}</p>}
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Editar ${piece.name}`}
+                    onClick={() => {
+                      resetCutoutState();
+                      setAutoRemoveBg(true);
+                      setForm({
+                        id: piece.id,
+                        name: piece.name,
+                        category: piece.category,
+                        image_url: piece.image_url ?? null,
+                        notes: piece.notes ?? "",
+                        unit_price: String(piece.unit_price ?? 0),
+                        builder_enabled: piece.builder_enabled ?? true,
+                        piece_shape: piece.piece_shape ?? "image",
+                        default_width_pct: Math.min(60, Math.max(5, piece.default_width_pct ?? 9)),
+                        layer_order: normalizeLayerValue(piece.layer_order),
+                        layerTouched: true,
+                        originalImage: piece.image_url ?? null,
+                      });
+                    }}
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button variant="ghost" size="icon" aria-label={`Excluir ${piece.name}`} onClick={() => setToDelete(piece)}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -693,6 +754,17 @@ export function AdminPieces() {
         onConfirm={() => {
           if (toDelete) remove.mutate(toDelete);
           setToDelete(null);
+        }}
+      />
+
+      <ConfirmDelete
+        open={confirmBulkDelete}
+        title={`Excluir ${selection.selectedCount} ${selection.selectedCount === 1 ? "peça selecionada" : "peças selecionadas"}?`}
+        description={`Tem certeza que deseja excluir ${selection.selectedCount} ${selection.selectedCount === 1 ? "peça selecionada" : "peças selecionadas"}? Essa ação não pode ser desfeita.`}
+        onCancel={() => setConfirmBulkDelete(false)}
+        onConfirm={() => {
+          setConfirmBulkDelete(false);
+          if (selection.selectedCount > 0) removeBulk.mutate(selection.selectedArray);
         }}
       />
     </div>

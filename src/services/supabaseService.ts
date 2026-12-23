@@ -298,6 +298,16 @@ export async function deleteProduct(id: string): Promise<void> {
   if (error) throw error;
 }
 
+export async function deleteProductsBulk(
+  ids: string[],
+  imageUrls: (string | null | undefined)[] = [],
+): Promise<void> {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from("products").delete().in("id", ids);
+  if (error) throw error;
+  await removeImagesBulk(imageUrls);
+}
+
 function pieceRow(input: RentalPieceInput) {
   return {
     name: input.name,
@@ -327,6 +337,16 @@ export async function deletePiece(id: string): Promise<void> {
   if (error) throw error;
 }
 
+export async function deleteRentalPiecesBulk(
+  ids: string[],
+  imageUrls: (string | null | undefined)[] = [],
+): Promise<void> {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from("rental_pieces").delete().in("id", ids);
+  if (error) throw error;
+  await removeImagesBulk(imageUrls);
+}
+
 function themeRow(input: PegueMonteThemeInput) {
   return {
     name: input.name,
@@ -352,6 +372,16 @@ export async function updateTheme(id: string, input: PegueMonteThemeInput): Prom
 export async function deleteTheme(id: string): Promise<void> {
   const { error } = await supabase.from("pegue_monte_themes").delete().eq("id", id);
   if (error) throw error;
+}
+
+export async function deleteThemesBulk(
+  ids: string[],
+  imageUrls: (string | null | undefined)[] = [],
+): Promise<void> {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from("pegue_monte_themes").delete().in("id", ids);
+  if (error) throw error;
+  await removeImagesBulk(imageUrls);
 }
 
 export async function createGalleryPhoto(input: GalleryPhotoInput): Promise<void> {
@@ -556,4 +586,22 @@ export async function removeImage(url: string | null | undefined): Promise<void>
   if (!storagePath) return;
   const { error } = await supabase.storage.from(MEDIA_BUCKET).remove([storagePath]);
   if (error) console.error("[catalog] não foi possível remover a foto", error);
+}
+
+/** Remove várias fotos do armazenamento de uma vez, ignorando falhas para não travar exclusões. */
+export async function removeImagesBulk(urls: (string | null | undefined)[]): Promise<void> {
+  const paths = Array.from(
+    new Set(
+      urls
+        .map((url) => (url ? extractStoragePath(url) : null))
+        .filter((p): p is string => Boolean(p)),
+    ),
+  );
+  if (paths.length === 0) return;
+  try {
+    const { error } = await supabase.storage.from(MEDIA_BUCKET).remove(paths);
+    if (error) console.error("[catalog] não foi possível remover parte das fotos", error);
+  } catch (err) {
+    console.error("[catalog] erro ao limpar fotos em lote", err);
+  }
 }

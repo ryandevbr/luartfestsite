@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Minus, Package, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { CheckSquare, ChevronLeft, ChevronRight, Minus, Package, Pencil, Plus, Star, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
 import { ConfirmDelete, saveErrorMessage } from "@/components/admin/ConfirmDelete";
 import { ImageUpload } from "@/components/admin/ImageUpload";
 import { resolveItem } from "@/components/home/KitDetailDialog";
@@ -13,9 +14,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { KIT_CATEGORIES } from "@/config/store.config";
+import { useBulkSelection } from "@/hooks/useBulkSelection";
 import { piecesQuery, productsQuery } from "@/lib/queries";
 import { effectivePrice, formatPrice } from "@/lib/whatsapp";
-import { createProduct, deleteProduct, removeImage, updateProduct } from "@/services/supabaseService";
+import { createProduct, deleteProduct, deleteProductsBulk, removeImage, updateProduct } from "@/services/supabaseService";
 import type { KitItem, Product, ProductInput, RentalPiece } from "@/types/catalog";
 
 interface FormState {
@@ -158,6 +160,10 @@ export function AdminKits() {
   const { data: pieces = [] } = useQuery(piecesQuery);
   const [form, setForm] = useState<FormState | null>(null);
   const [toDelete, setToDelete] = useState<Product | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+
+  const productIds = useMemo(() => products.map((p) => p.id), [products]);
+  const selection = useBulkSelection(productIds);
 
   const refresh = async () => {
     await Promise.all([
@@ -185,10 +191,27 @@ export function AdminKits() {
     mutationFn: async (kit: Product) => {
       await deleteProduct(kit.id);
       await Promise.all(kit.images.map(removeImage));
+      return kit.id;
     },
-    onSuccess: async () => {
+    onSuccess: async (deletedId) => {
+      selection.removeId(deletedId);
       await refresh();
       toast.success("Kit excluído.");
+    },
+    onError: (error) => toast.error(saveErrorMessage(error)),
+  });
+
+  const removeBulk = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const selectedKits = products.filter((p) => ids.includes(p.id));
+      const imageUrls = selectedKits.flatMap((k) => [...k.images, k.image_url]);
+      await deleteProductsBulk(ids, imageUrls);
+      return ids.length;
+    },
+    onSuccess: async (count) => {
+      selection.clear();
+      await refresh();
+      toast.success(count === 1 ? "1 kit excluído." : `${count} kits excluídos.`);
     },
     onError: (error) => toast.error(saveErrorMessage(error)),
   });
@@ -236,15 +259,32 @@ export function AdminKits() {
 
   return (
     <div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-3xl">Kits Pegue e Monte</h2>
           <p className="mt-1 text-sm text-muted-foreground">Fotos, preços e itens de cada kit do catálogo.</p>
         </div>
-        <Button onClick={() => setForm(emptyForm(products.length + 1))}>
-          <Plus /> Novo kit
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {products.length > 0 && (
+            <Button type="button" variant="outline" size="sm" onClick={selection.toggleAll}>
+              <CheckSquare className="size-4" />
+              {selection.isAllSelected ? "Desmarcar todos" : "Selecionar todos"}
+            </Button>
+          )}
+          <Button onClick={() => setForm(emptyForm(products.length + 1))}>
+            <Plus /> Novo kit
+          </Button>
+        </div>
       </div>
+
+      <BulkActionBar
+        selectedCount={selection.selectedCount}
+        isAllSelected={selection.isAllSelected}
+        deleting={removeBulk.isPending}
+        onToggleAll={selection.toggleAll}
+        onClear={selection.clear}
+        onDelete={() => setConfirmBulkDelete(true)}
+      />
 
       {isLoading ? (
         <p className="mt-8 text-sm text-muted-foreground">Carregando…</p>
@@ -253,33 +293,53 @@ export function AdminKits() {
           Nenhum kit cadastrado. Comece pelo botão “Novo kit”.
         </p>
       ) : (
-        <ul className="mt-8 space-y-3">
-          {products.map((kit) => (
-            <li key={kit.id} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-4 rounded-md border border-border bg-surface p-3">
-              <img src={kit.images[0] ?? kit.image_url ?? ""} alt="" loading="lazy" className="aspect-4/5 w-full rounded-sm object-cover" />
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{kit.name}</p>
-                <p className="text-xs text-mauve">
-                  {kit.sku_code} · {kit.category}
-                </p>
-                <p className="mt-1 text-sm">
-                  {formatPrice(effectivePrice(kit))}
-                  {effectivePrice(kit) < kit.price && <span className="ml-2 text-xs text-muted-foreground line-through">{formatPrice(kit.price)}</span>}
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    · {kit.images.length} {kit.images.length === 1 ? "foto" : "fotos"} · {kit.kit_items.length} itens
-                  </span>
-                </p>
-              </div>
-              <div className="flex gap-1">
-                <Button variant="ghost" size="icon" aria-label={`Editar ${kit.name}`} onClick={() => setForm(fromProduct(kit))}>
-                  <Pencil />
-                </Button>
-                <Button variant="ghost" size="icon" aria-label={`Excluir ${kit.name}`} onClick={() => setToDelete(kit)}>
-                  <Trash2 />
-                </Button>
-              </div>
-            </li>
-          ))}
+        <ul className="mt-6 space-y-3">
+          {products.map((kit) => {
+            const selected = selection.isSelected(kit.id);
+            return (
+              <li
+                key={kit.id}
+                className={`grid grid-cols-[auto_4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-md border p-3 transition-colors sm:gap-4 ${
+                  selected ? "border-primary bg-accent/45 ring-1 ring-primary/30" : "border-border bg-surface"
+                }`}
+              >
+                <label
+                  className="flex cursor-pointer items-center justify-center p-1.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={() => selection.toggle(kit.id)}
+                    aria-label={`Selecionar ${kit.name}`}
+                    className="size-4 cursor-pointer rounded-xs border-border accent-primary"
+                  />
+                </label>
+                <img src={kit.images[0] ?? kit.image_url ?? ""} alt="" loading="lazy" className="aspect-4/5 w-full rounded-sm object-cover" />
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{kit.name}</p>
+                  <p className="text-xs text-mauve">
+                    {kit.sku_code} · {kit.category}
+                  </p>
+                  <p className="mt-1 text-sm">
+                    {formatPrice(effectivePrice(kit))}
+                    {effectivePrice(kit) < kit.price && <span className="ml-2 text-xs text-muted-foreground line-through">{formatPrice(kit.price)}</span>}
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      · {kit.images.length} {kit.images.length === 1 ? "foto" : "fotos"} · {kit.kit_items.length} itens
+                    </span>
+                  </p>
+                </div>
+                <div className="flex gap-1">
+                  <Button variant="ghost" size="icon" aria-label={`Editar ${kit.name}`} onClick={() => setForm(fromProduct(kit))}>
+                    <Pencil />
+                  </Button>
+                  <Button variant="ghost" size="icon" aria-label={`Excluir ${kit.name}`} onClick={() => setToDelete(kit)}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -436,6 +496,17 @@ export function AdminKits() {
         onConfirm={() => {
           if (toDelete) remove.mutate(toDelete);
           setToDelete(null);
+        }}
+      />
+
+      <ConfirmDelete
+        open={confirmBulkDelete}
+        title={`Excluir ${selection.selectedCount} ${selection.selectedCount === 1 ? "kit selecionado" : "kits selecionados"}?`}
+        description={`Tem certeza que deseja excluir ${selection.selectedCount} ${selection.selectedCount === 1 ? "kit selecionado" : "kits selecionados"}? Essa ação não pode ser desfeita.`}
+        onCancel={() => setConfirmBulkDelete(false)}
+        onConfirm={() => {
+          setConfirmBulkDelete(false);
+          if (selection.selectedCount > 0) removeBulk.mutate(selection.selectedArray);
         }}
       />
     </div>

@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Palette, Pencil, Plus, Trash2 } from "lucide-react";
+import { CheckSquare, Palette, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { BulkActionBar } from "@/components/admin/BulkActionBar";
 import { ConfirmDelete, saveErrorMessage } from "@/components/admin/ConfirmDelete";
 import { ImageUpload } from "@/components/admin/ImageUpload";
 import { Button } from "@/components/ui/button";
@@ -12,9 +13,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { KIT_CATEGORIES } from "@/config/store.config";
+import { useBulkSelection } from "@/hooks/useBulkSelection";
 import { themesQuery } from "@/lib/queries";
 import { formatPrice } from "@/lib/whatsapp";
-import { createTheme, deleteTheme, removeImage, updateTheme } from "@/services/supabaseService";
+import { createTheme, deleteTheme, deleteThemesBulk, removeImage, updateTheme } from "@/services/supabaseService";
 import type { PegueMonteTheme, PegueMonteThemeInput } from "@/types/catalog";
 
 interface FormState {
@@ -57,6 +59,10 @@ export function AdminThemes() {
   const { data: themes = [], isLoading } = useQuery(themesQuery);
   const [form, setForm] = useState<FormState | null>(null);
   const [toDelete, setToDelete] = useState<PegueMonteTheme | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+
+  const themeIds = useMemo(() => themes.map((t) => t.id), [themes]);
+  const selection = useBulkSelection(themeIds);
 
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: themesQuery.queryKey });
@@ -93,10 +99,27 @@ export function AdminThemes() {
     mutationFn: async (theme: PegueMonteTheme) => {
       await deleteTheme(theme.id);
       await removeImage(theme.panel_image_url);
+      return theme.id;
     },
-    onSuccess: async () => {
+    onSuccess: async (deletedId) => {
+      selection.removeId(deletedId);
       await refresh();
       toast.success("Tema excluído.");
+    },
+    onError: (error) => toast.error(saveErrorMessage(error)),
+  });
+
+  const removeBulk = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const selectedThemes = themes.filter((t) => ids.includes(t.id));
+      const imageUrls = selectedThemes.map((t) => t.panel_image_url);
+      await deleteThemesBulk(ids, imageUrls);
+      return ids.length;
+    },
+    onSuccess: async (count) => {
+      selection.clear();
+      await refresh();
+      toast.success(count === 1 ? "1 tema excluído." : `${count} temas excluídos.`);
     },
     onError: (error) => toast.error(saveErrorMessage(error)),
   });
@@ -134,17 +157,34 @@ export function AdminThemes() {
 
   return (
     <div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-3xl">Temas Pegue e Monte</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Capas de painel e paletas de cores disponíveis no montador interativo.
           </p>
         </div>
-        <Button onClick={() => setForm(emptyForm(themes.length + 1))}>
-          <Plus /> Novo tema
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {themes.length > 0 && (
+            <Button type="button" variant="outline" size="sm" onClick={selection.toggleAll}>
+              <CheckSquare className="size-4" />
+              {selection.isAllSelected ? "Desmarcar todos" : "Selecionar todos"}
+            </Button>
+          )}
+          <Button onClick={() => setForm(emptyForm(themes.length + 1))}>
+            <Plus /> Novo tema
+          </Button>
+        </div>
       </div>
+
+      <BulkActionBar
+        selectedCount={selection.selectedCount}
+        isAllSelected={selection.isAllSelected}
+        deleting={removeBulk.isPending}
+        onToggleAll={selection.toggleAll}
+        onClear={selection.clear}
+        onDelete={() => setConfirmBulkDelete(true)}
+      />
 
       {isLoading ? (
         <p className="mt-8 text-sm text-muted-foreground">Carregando…</p>
@@ -153,77 +193,94 @@ export function AdminThemes() {
           Nenhum tema cadastrado. Comece pelo botão “Novo tema”.
         </p>
       ) : (
-        <ul className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {themes.map((theme) => (
-            <li
-              key={theme.id}
-              className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-surface p-3"
-            >
-              <div className="flex size-16 items-center justify-center overflow-hidden rounded-sm border border-border bg-accent/40">
-                {theme.panel_image_url ? (
-                  <img src={theme.panel_image_url} alt="" loading="lazy" className="size-full object-cover" />
-                ) : (
-                  <Palette className="size-6 text-mauve" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-semibold">{theme.name}</p>
-                  {!theme.active && (
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[0.65rem] text-muted-foreground">
-                      Inativo
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-mauve">{theme.category}</p>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <div className="flex items-center gap-1">
-                    {theme.palette_colors.slice(0, 3).map((hex, i) => (
-                      <span
-                        key={`${hex}-${i}`}
-                        title={hex}
-                        className="size-4 rounded-full border border-border"
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                  </div>
-                  {theme.theme_price > 0 && (
-                    <span className="text-xs font-medium text-primary">+{formatPrice(theme.theme_price)}</span>
-                  )}
-                </div>
-              </div>
-              <div className="flex flex-col gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Editar ${theme.name}`}
-                  onClick={() => {
-                    const colors = theme.palette_colors;
-                    setForm({
-                      id: theme.id,
-                      name: theme.name,
-                      category: theme.category,
-                      panel_image_url: theme.panel_image_url ?? null,
-                      palette_colors: [
-                        colors[0] ?? DEFAULT_PALETTE[0],
-                        colors[1] ?? DEFAULT_PALETTE[1],
-                        colors[2] ?? DEFAULT_PALETTE[2],
-                      ],
-                      theme_price: String(theme.theme_price ?? 0),
-                      active: theme.active,
-                      sort_order: String(theme.sort_order ?? 0),
-                      originalImage: theme.panel_image_url ?? null,
-                    });
-                  }}
+        <ul className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {themes.map((theme) => {
+            const selected = selection.isSelected(theme.id);
+            return (
+              <li
+                key={theme.id}
+                className={`grid grid-cols-[auto_4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-md border p-3 transition-colors ${
+                  selected ? "border-primary bg-accent/45 ring-1 ring-primary/30" : "border-border bg-surface"
+                }`}
+              >
+                <label
+                  className="flex cursor-pointer items-center justify-center p-1.5"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <Pencil />
-                </Button>
-                <Button variant="ghost" size="icon" aria-label={`Excluir ${theme.name}`} onClick={() => setToDelete(theme)}>
-                  <Trash2 />
-                </Button>
-              </div>
-            </li>
-          ))}
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={() => selection.toggle(theme.id)}
+                    aria-label={`Selecionar ${theme.name}`}
+                    className="size-4 cursor-pointer rounded-xs border-border accent-primary"
+                  />
+                </label>
+                <div className="flex size-16 items-center justify-center overflow-hidden rounded-sm border border-border bg-accent/40">
+                  {theme.panel_image_url ? (
+                    <img src={theme.panel_image_url} alt="" loading="lazy" className="size-full object-cover" />
+                  ) : (
+                    <Palette className="size-6 text-mauve" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-semibold">{theme.name}</p>
+                    {!theme.active && (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[0.65rem] text-muted-foreground">
+                        Inativo
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-mauve">{theme.category}</p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <div className="flex items-center gap-1">
+                      {theme.palette_colors.slice(0, 3).map((hex, i) => (
+                        <span
+                          key={`${hex}-${i}`}
+                          title={hex}
+                          className="size-4 rounded-full border border-border"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                    {theme.theme_price > 0 && (
+                      <span className="text-xs font-medium text-primary">+{formatPrice(theme.theme_price)}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Editar ${theme.name}`}
+                    onClick={() => {
+                      const colors = theme.palette_colors;
+                      setForm({
+                        id: theme.id,
+                        name: theme.name,
+                        category: theme.category,
+                        panel_image_url: theme.panel_image_url ?? null,
+                        palette_colors: [
+                          colors[0] ?? DEFAULT_PALETTE[0],
+                          colors[1] ?? DEFAULT_PALETTE[1],
+                          colors[2] ?? DEFAULT_PALETTE[2],
+                        ],
+                        theme_price: String(theme.theme_price ?? 0),
+                        active: theme.active,
+                        sort_order: String(theme.sort_order ?? 0),
+                        originalImage: theme.panel_image_url ?? null,
+                      });
+                    }}
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button variant="ghost" size="icon" aria-label={`Excluir ${theme.name}`} onClick={() => setToDelete(theme)}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -390,6 +447,17 @@ export function AdminThemes() {
         onConfirm={() => {
           if (toDelete) remove.mutate(toDelete);
           setToDelete(null);
+        }}
+      />
+
+      <ConfirmDelete
+        open={confirmBulkDelete}
+        title={`Excluir ${selection.selectedCount} ${selection.selectedCount === 1 ? "tema selecionado" : "temas selecionados"}?`}
+        description={`Tem certeza que deseja excluir ${selection.selectedCount} ${selection.selectedCount === 1 ? "tema selecionado" : "temas selecionados"}? Essa ação não pode ser desfeita.`}
+        onCancel={() => setConfirmBulkDelete(false)}
+        onConfirm={() => {
+          setConfirmBulkDelete(false);
+          if (selection.selectedCount > 0) removeBulk.mutate(selection.selectedArray);
         }}
       />
     </div>
