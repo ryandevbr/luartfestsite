@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Check,
   Copy,
   Image as ImageIcon,
   Loader2,
@@ -22,6 +23,7 @@ import { WhatsAppIcon } from "@/components/BrandIcons";
 import { todayIso } from "@/components/CartSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { getPieceColorMeta, PIECE_COLORS } from "@/lib/pieceColors";
 import { buildCustomKitMessage, formatPrice, whatsappUrl } from "@/lib/whatsapp";
 import { uploadMontageSnapshot } from "@/services/supabaseService";
 import type { PegueMonteTheme, PieceShape, RentalPiece, StoreSettings } from "@/types/catalog";
@@ -52,6 +54,7 @@ interface StageItem {
 interface StoredBuilderState {
   items: StageItem[];
   selectedThemeId: string;
+  selectedColors?: string[];
   eventDate: string;
   noDate?: boolean;
 }
@@ -64,7 +67,7 @@ function stripAccents(value: string): string {
 }
 
 function clampSubOrder(value: number): number {
-  return Math.max(0, Math.min(90, Math.round(value)));
+  return Math.max(0, Math.min(90, Math.fround(value)));
 }
 
 function isPanel(shape: PieceShape): boolean {
@@ -530,6 +533,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
 
   const [activeStepId, setActiveStepId] = useState<WizardStepId>("paineis");
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [selectedThemeId, setSelectedThemeId] = useState<string>(() => activeThemes[0]?.id ?? COLORS_ONLY_ID);
   const [stageItems, setStageItems] = useState<StageItem[]>([]);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
@@ -549,6 +553,14 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
     startY: number;
   } | null>(null);
 
+  const availableColors = useMemo(() => {
+    const present = new Set<string>();
+    for (const p of builderPieces) {
+      for (const c of p.colors) present.add(c);
+    }
+    return PIECE_COLORS.filter((c) => present.has(c.id));
+  }, [builderPieces]);
+
   // Hidratação de sessionStorage (mantém a montagem se recarregar a página por engano)
   useEffect(() => {
     try {
@@ -565,6 +577,12 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
           const validTheme =
             parsed.selectedThemeId === COLORS_ONLY_ID || activeThemes.some((t) => t.id === parsed.selectedThemeId);
           if (validTheme) setSelectedThemeId(parsed.selectedThemeId);
+        }
+        if (Array.isArray(parsed.selectedColors)) {
+          const validColors = parsed.selectedColors.filter(
+            (c): c is string => typeof c === "string" && availableColors.some((ac) => ac.id === c),
+          );
+          if (validColors.length > 0) setSelectedColors(validColors);
         }
         if (typeof parsed.eventDate === "string") setDate(parsed.eventDate);
         if (typeof parsed.noDate === "boolean") setNoDate(parsed.noDate);
@@ -584,6 +602,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
       const payload: StoredBuilderState = {
         items: stageItems,
         selectedThemeId,
+        selectedColors,
         eventDate: date,
         noDate,
       };
@@ -591,7 +610,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
     } catch {
       // ignora storage indisponível
     }
-  }, [hydrated, stageItems, selectedThemeId, date, noDate]);
+  }, [hydrated, stageItems, selectedThemeId, selectedColors, date, noDate]);
 
   const activeTheme = useMemo(
     () => (selectedThemeId === COLORS_ONLY_ID ? null : (activeThemes.find((t) => t.id === selectedThemeId) ?? null)),
@@ -650,16 +669,46 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
   const nextStep = !isLastStep ? steps[currentStepIndex + 1] : null;
   const prevStep = !isFirstStep ? steps[currentStepIndex - 1] : null;
 
-  const filteredStepPieces = useMemo(() => {
-    if (activeStepId === "revisar") return [];
-    const list = piecesByStep[activeStepId] ?? [];
+  const toggleColorFilter = (colorId: string) => {
+    setSelectedColors((prev) =>
+      prev.includes(colorId) ? prev.filter((c) => c !== colorId) : [...prev, colorId],
+    );
+  };
+
+  const stepFilterResult = useMemo(() => {
+    if (activeStepId === "revisar") {
+      return { items: [] as RentalPiece[], showingNeutralOnly: false };
+    }
+    const baseList = piecesByStep[activeStepId] ?? [];
     const q = stripAccents(searchQuery.trim());
-    if (!q) return list;
-    return list.filter((p) => {
-      const hay = stripAccents(`${p.name} ${p.category} ${p.notes ?? ""}`);
-      return hay.includes(q);
-    });
-  }, [activeStepId, piecesByStep, searchQuery]);
+    const textFiltered = q
+      ? baseList.filter((p) => {
+          const colorLabels = p.colors.map((id) => getPieceColorMeta(id)?.label ?? id).join(" ");
+          const hay = stripAccents(`${p.name} ${p.category} ${colorLabels} ${p.notes ?? ""}`);
+          return hay.includes(q);
+        })
+      : baseList;
+
+    if (selectedColors.length === 0) {
+      return { items: textFiltered, showingNeutralOnly: false };
+    }
+
+    const exactMatches: RentalPiece[] = [];
+    const neutralMatches: RentalPiece[] = [];
+
+    for (const piece of textFiltered) {
+      const hasDirectColor = piece.colors.some((c) => selectedColors.includes(c));
+      if (hasDirectColor) exactMatches.push(piece);
+      else if (piece.is_neutral) neutralMatches.push(piece);
+    }
+
+    return {
+      items: [...exactMatches, ...neutralMatches],
+      showingNeutralOnly: exactMatches.length === 0 && neutralMatches.length > 0,
+    };
+  }, [activeStepId, piecesByStep, searchQuery, selectedColors]);
+
+  const filteredStepPieces = stepFilterResult.items;
 
   const selectedItem = stageItems.find((i) => i.uid === selectedUid) ?? null;
   const selectedPiece = selectedItem ? (pieceMap.get(selectedItem.pieceId) ?? null) : null;
@@ -851,6 +900,89 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
   return (
     <div id="monte-seu-kit" className="pb-24 lg:pb-12">
       <div className="container-page pt-5 md:pt-7">
+        {/* Barra Global de Paleta de Cores (válida para todas as etapas 1 a 4) */}
+        {availableColors.length > 0 && (
+          <div
+            role="region"
+            aria-label="Filtrar peças por paleta de cores"
+            className="mb-5 rounded-md border border-border bg-surface px-4 py-3 shadow-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Palette className="size-4 text-mauve" aria-hidden="true" />
+                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-mauve">
+                  Paleta de cores
+                </span>
+              </div>
+              {selectedColors.length > 0 && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-muted-foreground">
+                    Filtrando:{" "}
+                    <strong className="font-semibold text-foreground">
+                      {selectedColors.map((id) => getPieceColorMeta(id)?.label ?? id).join(", ")}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedColors([])}
+                    className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    Limpar
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] sm:flex-wrap">
+              <button
+                type="button"
+                aria-pressed={selectedColors.length === 0}
+                onClick={() => setSelectedColors([])}
+                className={`min-h-[40px] shrink-0 cursor-pointer rounded-full border px-4 text-xs font-semibold transition-colors ${
+                  selectedColors.length === 0
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-foreground hover:border-primary/60"
+                }`}
+              >
+                Todas
+              </button>
+
+              {availableColors.map((color) => {
+                const active = selectedColors.includes(color.id);
+                return (
+                  <button
+                    key={color.id}
+                    type="button"
+                    title={color.label}
+                    aria-label={`Filtrar por ${color.label}`}
+                    aria-pressed={active}
+                    onClick={() => toggleColorFilter(color.id)}
+                    className={`flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-105 ${
+                      active
+                        ? "ring-2 ring-primary ring-offset-2 ring-offset-surface"
+                        : "hover:ring-2 hover:ring-mauve/50 hover:ring-offset-1"
+                    }`}
+                  >
+                    <span
+                      className={`flex size-7 items-center justify-center rounded-full ${
+                        color.ringClass ?? "ring-1 ring-inset ring-black/15"
+                      }`}
+                      style={{ backgroundColor: color.hex }}
+                    >
+                      {active && (
+                        <Check
+                          className={`size-4 ${color.light ? "text-foreground" : "text-white"}`}
+                          strokeWidth={3}
+                        />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Layout Estúdio: 58% Palco à esquerda (sticky desktop) | 42% Painel de Etapas à direita */}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)] lg:items-start">
           {/* COLUNA ESQUERDA — PALCO INTERATIVO */}
@@ -1076,7 +1208,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                     <Minus className="size-3.5" />
                   </Button>
                   <span className="px-1 font-medium tabular-nums text-muted-foreground">
-                    {Math.round(selectedItem.scale * 100)}%
+                    {Math.fround(selectedItem.scale * 100)}%
                   </span>
                   <Button
                     type="button"
@@ -1303,13 +1435,45 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                     )}
                   </div>
 
+                  {/* Aviso discreto quando só há itens neutros na etapa para a cor filtrada */}
+                  {stepFilterResult.showingNeutralOnly && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-accent/45 px-3 py-2 text-xs text-foreground">
+                      <span>
+                        Nenhuma peça específica nessa cor aqui — mostrando itens neutros que combinam com tudo.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedColors([])}
+                        className="shrink-0 cursor-pointer font-semibold text-primary underline-offset-4 hover:underline"
+                      >
+                        Ver todas
+                      </button>
+                    </div>
+                  )}
+
                   {/* Grade compacta de 2 colunas das peças da etapa */}
                   {filteredStepPieces.length === 0 ? (
-                    <p className="mt-6 rounded-md border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
-                      {searchQuery
-                        ? `Nenhuma peça encontrada para “${searchQuery}” nesta etapa.`
-                        : "Nenhuma peça cadastrada nesta etapa. Você pode pular para a próxima."}
-                    </p>
+                    <div className="mt-6 flex flex-col items-center gap-3 rounded-md border border-dashed border-border px-4 py-8 text-center">
+                      <p className="text-xs text-muted-foreground">
+                        {searchQuery
+                          ? `Nenhuma peça encontrada para “${searchQuery}” nesta etapa.`
+                          : selectedColors.length > 0
+                            ? "Nenhuma peça nessa cor aqui."
+                            : "Nenhuma peça cadastrada nesta etapa. Você pode pular para a próxima."}
+                      </p>
+                      {selectedColors.length > 0 && (
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <Button type="button" size="sm" onClick={() => setSelectedColors([])}>
+                            Ver todas as cores
+                          </Button>
+                          {nextStep && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => goToStep(nextStep.id)}>
+                              Ir para {nextStep.shortLabel} <ArrowRight className="size-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <ul className="mt-4 grid grid-cols-2 gap-3">
                       {filteredStepPieces.map((piece) => {
@@ -1342,9 +1506,16 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                               <p className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-foreground">
                                 {piece.name}
                               </p>
-                              <p className="mt-0.5 text-xs font-medium text-primary">
-                                {formatPrice(piece.unit_price)}
-                              </p>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                <p className="text-xs font-medium text-primary">
+                                  {formatPrice(piece.unit_price)}
+                                </p>
+                                {piece.is_neutral && (
+                                  <span className="rounded-full bg-accent px-1.5 py-0.5 text-[0.6rem] font-medium text-primary">
+                                    Combina com tudo
+                                  </span>
+                                )}
+                              </div>
                             </div>
                             <Button
                               type="button"

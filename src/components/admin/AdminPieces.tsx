@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { CheckSquare, ImagePlus, Loader2, Package, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Check, CheckSquare, ImagePlus, Loader2, Package, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { BulkActionBar } from "@/components/admin/BulkActionBar";
 import { ConfirmDelete, saveErrorMessage } from "@/components/admin/ConfirmDelete";
@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PIECE_CATEGORIES } from "@/config/store.config";
 import { useBulkSelection } from "@/hooks/useBulkSelection";
+import { getPieceColorMeta, inferColorsFromName, PIECE_COLORS } from "@/lib/pieceColors";
 import { piecesQuery, productsQuery } from "@/lib/queries";
 import { removeSolidBackground } from "@/lib/removeBackground";
 import { formatPrice } from "@/lib/whatsapp";
@@ -99,6 +100,10 @@ interface FormState {
   default_width_pct: number;
   layer_order: string;
   layerTouched: boolean;
+  colors: string[];
+  is_neutral: boolean;
+  colorsTouched: boolean;
+  neutralTouched: boolean;
   originalImage: string | null;
 }
 
@@ -114,6 +119,10 @@ const empty: FormState = {
   default_width_pct: 9,
   layer_order: "20",
   layerTouched: false,
+  colors: [],
+  is_neutral: false,
+  colorsTouched: false,
+  neutralTouched: false,
   originalImage: null,
 };
 
@@ -225,6 +234,8 @@ export function AdminPieces() {
         piece_shape: f.piece_shape,
         default_width_pct: widthPct,
         layer_order: layerOrder,
+        colors: f.colors,
+        is_neutral: f.is_neutral,
       };
       if (f.id) await updatePiece(f.id, input);
       else await createPiece(input);
@@ -406,7 +417,28 @@ export function AdminPieces() {
                         No montador · {piece.default_width_pct}%
                       </span>
                     )}
+                    {piece.is_neutral && (
+                      <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[0.65rem] font-medium text-muted-foreground">
+                        Combina com tudo
+                      </span>
+                    )}
                   </div>
+                  {piece.colors.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1" aria-label="Cores da peça">
+                      {piece.colors.map((colorId) => {
+                        const meta = getPieceColorMeta(colorId);
+                        if (!meta) return null;
+                        return (
+                          <span
+                            key={colorId}
+                            title={meta.label}
+                            className={`size-3.5 rounded-full border border-black/15 ${meta.ringClass ?? ""}`}
+                            style={{ backgroundColor: meta.hex }}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
                   {piece.notes && <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{piece.notes}</p>}
                 </div>
                 <div className="flex flex-col gap-1">
@@ -429,6 +461,10 @@ export function AdminPieces() {
                         default_width_pct: Math.min(60, Math.max(5, piece.default_width_pct ?? 9)),
                         layer_order: normalizeLayerValue(piece.layer_order),
                         layerTouched: true,
+                        colors: piece.colors ?? [],
+                        is_neutral: Boolean(piece.is_neutral),
+                        colorsTouched: true,
+                        neutralTouched: true,
                         originalImage: piece.image_url ?? null,
                       });
                     }}
@@ -579,12 +615,15 @@ export function AdminPieces() {
                   value={form.name}
                   onChange={(e) => {
                     const name = e.target.value;
+                    const inferred = !form.id ? inferColorsFromName(name) : null;
                     setForm({
                       ...form,
                       name,
                       layer_order: form.layerTouched
                         ? form.layer_order
                         : suggestLayerOrder(name, form.category, form.piece_shape),
+                      colors: !form.id && !form.colorsTouched && inferred ? inferred.colors : form.colors,
+                      is_neutral: !form.id && !form.neutralTouched && inferred ? inferred.isNeutral : form.is_neutral,
                     });
                   }}
                   className="mt-1.5"
@@ -726,6 +765,64 @@ export function AdminPieces() {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-md border border-border bg-background/60 p-3.5">
+                <div>
+                  <Label>Cores da peça (para o filtro do montador)</Label>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {PIECE_COLORS.map((color) => {
+                      const active = form.colors.includes(color.id);
+                      return (
+                        <button
+                          key={color.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            const nextColors = active
+                              ? form.colors.filter((c) => c !== color.id)
+                              : [...form.colors, color.id];
+                            setForm({ ...form, colors: nextColors, colorsTouched: true });
+                          }}
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-surface text-foreground hover:border-primary/60"
+                          }`}
+                        >
+                          <span
+                            className={`flex size-3.5 items-center justify-center rounded-full ${color.ringClass ?? "ring-1 ring-black/15"}`}
+                            style={{ backgroundColor: color.hex }}
+                          >
+                            {active && (
+                              <Check
+                                className={`size-2.5 ${color.light ? "text-foreground" : "text-white"}`}
+                                strokeWidth={3}
+                              />
+                            )}
+                          </span>
+                          <span>{color.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-start justify-between gap-3 border-t border-border/70 pt-3">
+                  <div>
+                    <Label htmlFor="piece-neutral" className="cursor-pointer">
+                      Combina com tudo (item neutro — sempre visível nos filtros de cor)
+                    </Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Ideal para mesas ripadas, escadas, ampulhetas amadeiradas e cubos neutros.
+                    </p>
+                  </div>
+                  <Switch
+                    id="piece-neutral"
+                    checked={form.is_neutral}
+                    onCheckedChange={(is_neutral) => setForm({ ...form, is_neutral, neutralTouched: true })}
+                  />
                 </div>
               </div>
 

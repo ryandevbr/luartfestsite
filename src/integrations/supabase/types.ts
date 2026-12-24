@@ -129,10 +129,12 @@ export type Database = {
         Row: {
           builder_enabled: boolean
           category: string
+          colors: string[]
           created_at: string
           default_width_pct: number
           id: string
           image_url: string | null
+          is_neutral: boolean
           layer_order: number
           name: string
           notes: string | null
@@ -143,10 +145,12 @@ export type Database = {
         Insert: {
           builder_enabled?: boolean
           category?: string
+          colors?: string[]
           created_at?: string
           default_width_pct?: number
           id?: string
           image_url?: string | null
+          is_neutral?: boolean
           layer_order?: number
           name: string
           notes?: string | null
@@ -156,10 +160,12 @@ export type Database = {
         Update: {
           builder_enabled?: boolean
           category?: string
+          colors?: string[]
           created_at?: string
           default_width_pct?: number
           id?: string
           image_url?: string | null
+          is_neutral?: boolean
           layer_order?: number
           name?: string
           notes?: string | null

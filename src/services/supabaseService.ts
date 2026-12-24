@@ -179,7 +179,9 @@ export function fetchPieces(): Promise<RentalPiece[]> {
   return runRead("acervo (rental_pieces)", localPieces, async () => {
     const { data, error } = await supabase
       .from("rental_pieces")
-      .select("id, name, category, image_url, notes, unit_price, builder_enabled, piece_shape, default_width_pct, layer_order")
+      .select(
+        "id, name, category, image_url, notes, unit_price, builder_enabled, piece_shape, default_width_pct, layer_order, colors, is_neutral",
+      )
       .order("category", { ascending: true })
       .order("name", { ascending: true });
     if (error) {
@@ -197,6 +199,10 @@ export function fetchPieces(): Promise<RentalPiece[]> {
       piece_shape: parsePieceShape(row.piece_shape),
       default_width_pct: Number(row.default_width_pct ?? 12),
       layer_order: Number(row.layer_order ?? 40),
+      colors: Array.isArray(row.colors)
+        ? row.colors.filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+        : [],
+      is_neutral: Boolean(row.is_neutral),
     }));
   });
 }
@@ -319,6 +325,8 @@ function pieceRow(input: RentalPieceInput) {
     piece_shape: input.piece_shape,
     default_width_pct: input.default_width_pct,
     layer_order: input.layer_order,
+    colors: input.colors,
+    is_neutral: input.is_neutral,
   };
 }
 

@@ -19,6 +19,8 @@ export interface RentalPiece {
   piece_shape: PieceShape;
   default_width_pct: number;
   layer_order: number;
+  colors: string[];
+  is_neutral: boolean;
 }
 
 /** Tema disponível no Montador Interativo Pegue e Monte. */
