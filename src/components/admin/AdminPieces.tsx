@@ -14,7 +14,13 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PIECE_CATEGORIES } from "@/config/store.config";
 import { useBulkSelection } from "@/hooks/useBulkSelection";
-import { getPieceColorMeta, inferColorsFromName, PIECE_COLORS } from "@/lib/pieceColors";
+import {
+  getColorSwatchStyle,
+  getPieceColorMeta,
+  inferColorsFromName,
+  isPieceEffectivelyNeutral,
+  PIECE_COLORS,
+} from "@/lib/pieceColors";
 import { piecesQuery, productsQuery } from "@/lib/queries";
 import { removeSolidBackground } from "@/lib/removeBackground";
 import { formatPrice } from "@/lib/whatsapp";
@@ -417,11 +423,18 @@ export function AdminPieces() {
                         No montador · {piece.default_width_pct}%
                       </span>
                     )}
-                    {piece.is_neutral && (
+                    {piece.is_neutral ? (
                       <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[0.65rem] font-medium text-muted-foreground">
                         Combina com tudo
                       </span>
-                    )}
+                    ) : isPieceEffectivelyNeutral(piece) ? (
+                      <span
+                        title="Sem cor marcada: tratado automaticamente como neutro no montador"
+                        className="rounded-full border border-dashed border-border bg-background px-2 py-0.5 text-[0.65rem] font-medium text-muted-foreground"
+                      >
+                        Neutro automático
+                      </span>
+                    ) : null}
                   </div>
                   {piece.colors.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap items-center gap-1" aria-label="Cores da peça">
@@ -432,8 +445,8 @@ export function AdminPieces() {
                           <span
                             key={colorId}
                             title={meta.label}
-                            className={`size-3.5 rounded-full border border-black/15 ${meta.ringClass ?? ""}`}
-                            style={{ backgroundColor: meta.hex }}
+                            className={`size-3.5 rounded-full ${meta.ringClass ?? "border border-black/15"}`}
+                            style={getColorSwatchStyle(meta)}
                           />
                         );
                       })}
@@ -792,8 +805,8 @@ export function AdminPieces() {
                           }`}
                         >
                           <span
-                            className={`flex size-3.5 items-center justify-center rounded-full ${color.ringClass ?? "ring-1 ring-black/15"}`}
-                            style={{ backgroundColor: color.hex }}
+                            className={`flex size-3.5 items-center justify-center rounded-full ${color.ringClass ?? "border border-black/15"}`}
+                            style={getColorSwatchStyle(color)}
                           >
                             {active && (
                               <Check

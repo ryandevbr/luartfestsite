@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toBlob } from "html-to-image";
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -23,7 +24,13 @@ import { WhatsAppIcon } from "@/components/BrandIcons";
 import { todayIso } from "@/components/CartSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getPieceColorMeta, PIECE_COLORS } from "@/lib/pieceColors";
+import {
+  getColorSwatchStyle,
+  getPieceColorMeta,
+  getThemeColorIds,
+  isPieceEffectivelyNeutral,
+  PIECE_COLORS,
+} from "@/lib/pieceColors";
 import { buildCustomKitMessage, formatPrice, whatsappUrl } from "@/lib/whatsapp";
 import { uploadMontageSnapshot } from "@/services/supabaseService";
 import type { PegueMonteTheme, PieceShape, RentalPiece, StoreSettings } from "@/types/catalog";
@@ -545,6 +552,8 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
   const [hydrated, setHydrated] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const paletteScrollRef = useRef<HTMLDivElement>(null);
+  const [hasMorePaletteRight, setHasMorePaletteRight] = useState(false);
   const dragRef = useRef<{
     uid: string;
     startClientX: number;
@@ -560,6 +569,24 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
     }
     return PIECE_COLORS.filter((c) => present.has(c.id));
   }, [builderPieces]);
+
+  useEffect(() => {
+    const el = paletteScrollRef.current;
+    if (!el) return;
+    const update = () => {
+      setHasMorePaletteRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 8);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      ro?.disconnect();
+    };
+  }, [availableColors.length]);
 
   // Hidratação de sessionStorage (mantém a montagem se recarregar a página por engano)
   useEffect(() => {
@@ -699,7 +726,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
     for (const piece of textFiltered) {
       const hasDirectColor = piece.colors.some((c) => selectedColors.includes(c));
       if (hasDirectColor) exactMatches.push(piece);
-      else if (piece.is_neutral) neutralMatches.push(piece);
+      else if (isPieceEffectivelyNeutral(piece)) neutralMatches.push(piece);
     }
 
     return {
@@ -709,6 +736,60 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
   }, [activeStepId, piecesByStep, searchQuery, selectedColors]);
 
   const filteredStepPieces = stepFilterResult.items;
+
+  // Temas ordenados pela paleta ativa na Etapa 1
+  const { matchingThemes, otherThemes } = useMemo(() => {
+    if (selectedColors.length === 0) {
+      return { matchingThemes: activeThemes, otherThemes: [] as PegueMonteTheme[] };
+    }
+    const matching: PegueMonteTheme[] = [];
+    const others: PegueMonteTheme[] = [];
+    for (const theme of activeThemes) {
+      const ids = getThemeColorIds(theme);
+      if (ids.some((id) => selectedColors.includes(id))) matching.push(theme);
+      else others.push(theme);
+    }
+    return { matchingThemes: matching, otherThemes: others };
+  }, [activeThemes, selectedColors]);
+
+  // Verifica se uma peça posicionada no palco está fora da paleta filtrada
+  const isItemOutsidePalette = (item: StageItem, piece: RentalPiece): boolean => {
+    if (selectedColors.length === 0) return false;
+    if (isPieceEffectivelyNeutral(piece)) return false;
+    // Peças dinâmicas sem cor fixa cadastrada assumem a cor da paleta do tema
+    const isDynamicShape =
+      isCylinder(piece.piece_shape) ||
+      (isPanel(piece.piece_shape) && !item.useThemePrint) ||
+      (piece.piece_shape === "tapete" && !piece.image_url);
+    if (isDynamicShape && piece.colors.length === 0) return false;
+    return piece.colors.length > 0 && !piece.colors.some((c) => selectedColors.includes(c));
+  };
+
+  const offPaletteStageItems = useMemo(() => {
+    if (selectedColors.length === 0) return [] as { item: StageItem; piece: RentalPiece }[];
+    const list: { item: StageItem; piece: RentalPiece }[] = [];
+    for (const item of stageItems) {
+      const piece = pieceMap.get(item.pieceId);
+      if (piece && isItemOutsidePalette(item, piece)) {
+        list.push({ item, piece });
+      }
+    }
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageItems, pieceMap, selectedColors]);
+
+  const removeOffPaletteItems = () => {
+    if (offPaletteStageItems.length === 0) return;
+    const removeUids = new Set(offPaletteStageItems.map((e) => e.item.uid));
+    const count = removeUids.size;
+    setStageItems((prev) => prev.filter((it) => !removeUids.has(it.uid)));
+    if (selectedUid && removeUids.has(selectedUid)) setSelectedUid(null);
+    toast.success(
+      count === 1
+        ? "1 peça fora da paleta foi removida do palco."
+        : `${count} peças fora da paleta foram removidas do palco.`,
+    );
+  };
 
   const selectedItem = stageItems.find((i) => i.uid === selectedUid) ?? null;
   const selectedPiece = selectedItem ? (pieceMap.get(selectedItem.pieceId) ?? null) : null;
@@ -933,52 +1014,64 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
               )}
             </div>
 
-            <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] sm:flex-wrap">
-              <button
-                type="button"
-                aria-pressed={selectedColors.length === 0}
-                onClick={() => setSelectedColors([])}
-                className={`min-h-[40px] shrink-0 cursor-pointer rounded-full border px-4 text-xs font-semibold transition-colors ${
-                  selectedColors.length === 0
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-foreground hover:border-primary/60"
-                }`}
+            <div className="relative mt-2.5">
+              <div
+                ref={paletteScrollRef}
+                className="flex items-center gap-2 overflow-x-auto pb-1 pr-6 [scrollbar-width:none] sm:flex-wrap sm:pr-0"
               >
-                Todas
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={selectedColors.length === 0}
+                  onClick={() => setSelectedColors([])}
+                  className={`min-h-[44px] shrink-0 cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
+                    selectedColors.length === 0
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-foreground hover:border-primary/60"
+                  }`}
+                >
+                  Todas
+                </button>
 
-              {availableColors.map((color) => {
-                const active = selectedColors.includes(color.id);
-                return (
-                  <button
-                    key={color.id}
-                    type="button"
-                    title={color.label}
-                    aria-label={`Filtrar por ${color.label}`}
-                    aria-pressed={active}
-                    onClick={() => toggleColorFilter(color.id)}
-                    className={`flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-105 ${
-                      active
-                        ? "ring-2 ring-primary ring-offset-2 ring-offset-surface"
-                        : "hover:ring-2 hover:ring-mauve/50 hover:ring-offset-1"
-                    }`}
-                  >
-                    <span
-                      className={`flex size-7 items-center justify-center rounded-full ${
-                        color.ringClass ?? "ring-1 ring-inset ring-black/15"
+                {availableColors.map((color) => {
+                  const active = selectedColors.includes(color.id);
+                  return (
+                    <button
+                      key={color.id}
+                      type="button"
+                      aria-label={`Filtrar por ${color.label}`}
+                      aria-pressed={active}
+                      onClick={() => toggleColorFilter(color.id)}
+                      className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-colors ${
+                        active
+                          ? "border-primary bg-accent/80 font-semibold text-primary ring-1 ring-primary/30"
+                          : "border-border bg-background text-foreground hover:border-primary/50"
                       }`}
-                      style={{ backgroundColor: color.hex }}
                     >
-                      {active && (
-                        <Check
-                          className={`size-4 ${color.light ? "text-foreground" : "text-white"}`}
-                          strokeWidth={3}
-                        />
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span
+                        className={`flex size-4 shrink-0 items-center justify-center rounded-full ${
+                          color.ringClass ?? "border border-black/15"
+                        }`}
+                        style={getColorSwatchStyle(color)}
+                      >
+                        {active && (
+                          <Check
+                            className={`size-3 ${color.light ? "text-foreground" : "text-white"}`}
+                            strokeWidth={3}
+                          />
+                        )}
+                      </span>
+                      <span className="whitespace-nowrap">{color.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {hasMorePaletteRight && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface to-transparent sm:hidden"
+                />
+              )}
             </div>
           </div>
         )}
@@ -1170,10 +1263,55 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
               })}
             </div>
 
+            {/* Aviso discreto quando há peças no palco fora da paleta filtrada */}
+            {offPaletteStageItems.length > 0 && (
+              <div
+                role="status"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300/70 bg-amber-50/80 px-3.5 py-2.5 text-xs text-foreground"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+                  <span>
+                    {offPaletteStageItems.length === 1
+                      ? "1 peça no palco está fora da paleta selecionada"
+                      : `${offPaletteStageItems.length} peças no palco estão fora da paleta selecionada`}{" "}
+                    (
+                    {Array.from(new Set(offPaletteStageItems.map((e) => e.piece.name)))
+                      .slice(0, 3)
+                      .join(", ")}
+                    {new Set(offPaletteStageItems.map((e) => e.piece.name)).size > 3 ? "…" : ""}).
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedColors([])}
+                    className="cursor-pointer font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    Ver todas as cores
+                  </button>
+                  <button
+                    type="button"
+                    onClick={removeOffPaletteItems}
+                    className="cursor-pointer font-semibold text-destructive underline-offset-4 hover:underline"
+                  >
+                    Remover do palco
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Controles da peça selecionada */}
             {selectedItem && selectedPiece && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3.5 py-2.5 text-xs">
-                <span className="font-semibold text-primary">{selectedPiece.name}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-primary">{selectedPiece.name}</span>
+                  {isItemOutsidePalette(selectedItem, selectedPiece) && (
+                    <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[0.65rem] font-medium text-amber-900">
+                      Fora da paleta filtrada
+                    </span>
+                  )}
+                </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Button
                     type="button"
@@ -1346,6 +1484,13 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                       <p className="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-mauve">
                         Tema e paleta de cores
                       </p>
+
+                      {selectedColors.length > 0 && matchingThemes.length === 0 && activeThemes.length > 0 && (
+                        <p className="mt-2 rounded-md border border-border bg-accent/40 px-3 py-2 text-xs text-muted-foreground">
+                          Nenhum tema pronto nessa paleta — você pode usar “Apenas cores” ou escolher um tema abaixo.
+                        </p>
+                      )}
+
                       <div className="mt-2 flex gap-2 overflow-x-auto pb-1.5">
                         <button
                           type="button"
@@ -1365,7 +1510,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                           </div>
                         </button>
 
-                        {activeThemes.map((theme) => {
+                        {matchingThemes.map((theme) => {
                           const isSelected = selectedThemeId === theme.id;
                           return (
                             <button
@@ -1384,9 +1529,16 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                                 )}
                               </span>
                               <div className="min-w-0">
-                                <p className="max-w-[8rem] truncate text-xs font-semibold text-foreground">
-                                  {theme.name}
-                                </p>
+                                <div className="flex items-center gap-1.5">
+                                  <p className="max-w-[7.5rem] truncate text-xs font-semibold text-foreground">
+                                    {theme.name}
+                                  </p>
+                                  {selectedColors.length > 0 && (
+                                    <span className="rounded-full bg-accent px-1.5 py-0.5 text-[0.6rem] font-semibold text-primary">
+                                      Na paleta
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="mt-0.5 flex items-center gap-1">
                                   {theme.palette_colors.slice(0, 3).map((hex, i) => (
                                     <span
@@ -1406,6 +1558,58 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                           );
                         })}
                       </div>
+
+                      {selectedColors.length > 0 && otherThemes.length > 0 && (
+                        <div className="mt-2.5">
+                          <p className="text-[0.65rem] font-medium text-muted-foreground">
+                            Outros temas fora desta paleta
+                          </p>
+                          <div className="mt-1.5 flex gap-2 overflow-x-auto pb-1.5">
+                            {otherThemes.map((theme) => {
+                              const isSelected = selectedThemeId === theme.id;
+                              return (
+                                <button
+                                  key={theme.id}
+                                  type="button"
+                                  onClick={() => setSelectedThemeId(theme.id)}
+                                  className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 py-2 text-left transition-all ${
+                                    isSelected
+                                      ? "border-primary opacity-100 ring-1 ring-primary"
+                                      : "border-border opacity-60 hover:border-mauve hover:opacity-100"
+                                  }`}
+                                >
+                                  <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-border bg-accent/40">
+                                    {theme.panel_image_url ? (
+                                      <img src={theme.panel_image_url} alt="" className="size-full object-cover" />
+                                    ) : (
+                                      <Sparkles className="size-4 text-mauve" />
+                                    )}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p className="max-w-[8rem] truncate text-xs font-semibold text-foreground">
+                                      {theme.name}
+                                    </p>
+                                    <div className="mt-0.5 flex items-center gap-1">
+                                      {theme.palette_colors.slice(0, 3).map((hex, i) => (
+                                        <span
+                                          key={`${hex}-${i}`}
+                                          className="size-2.5 rounded-full border border-black/15"
+                                          style={{ backgroundColor: hex }}
+                                        />
+                                      ))}
+                                      {theme.theme_price > 0 && (
+                                        <span className="ml-0.5 text-[0.65rem] font-medium text-primary">
+                                          +{formatPrice(theme.theme_price)}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1510,7 +1714,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                                 <p className="text-xs font-medium text-primary">
                                   {formatPrice(piece.unit_price)}
                                 </p>
-                                {piece.is_neutral && (
+                                {isPieceEffectivelyNeutral(piece) && (
                                   <span className="rounded-full bg-accent px-1.5 py-0.5 text-[0.6rem] font-medium text-primary">
                                     Combina com tudo
                                   </span>
