@@ -369,7 +369,7 @@ function StagePieceVisual({
     const showPrint = item.useThemePrint && Boolean(theme?.panel_image_url);
     return (
       <div
-        className="relative aspect-[3/5] w-full overflow-hidden rounded-t-full ring-1 ring-black/10"
+        className="relative aspect-3/5 w-full overflow-hidden rounded-t-full ring-1 ring-black/10"
         style={{
           backgroundColor: color,
           backgroundImage: showPrint
@@ -462,7 +462,7 @@ function StagePieceVisual({
     }
     return (
       <div
-        className="relative aspect-[3/1] w-full overflow-hidden rounded-full ring-1 ring-black/10"
+        className="relative aspect-3/1 w-full overflow-hidden rounded-full ring-1 ring-black/10"
         style={{ backgroundColor: color }}
       >
         <div className="pointer-events-none absolute inset-1.5 rounded-full border border-white/35" />
@@ -1017,13 +1017,13 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
             <div className="relative mt-2.5">
               <div
                 ref={paletteScrollRef}
-                className="flex items-center gap-2 overflow-x-auto pb-1 pr-6 [scrollbar-width:none] sm:flex-wrap sm:pr-0"
+                className="flex items-center gap-2 overflow-x-auto pb-1 pr-6 scrollbar-none sm:flex-wrap sm:pr-0"
               >
                 <button
                   type="button"
                   aria-pressed={selectedColors.length === 0}
                   onClick={() => setSelectedColors([])}
-                  className={`min-h-[44px] shrink-0 cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
+                  className={`min-h-11 shrink-0 cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
                     selectedColors.length === 0
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-background text-foreground hover:border-primary/60"
@@ -1041,7 +1041,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                       aria-label={`Filtrar por ${color.label}`}
                       aria-pressed={active}
                       onClick={() => toggleColorFilter(color.id)}
-                      className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-colors ${
+                      className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-colors ${
                         active
                           ? "border-primary bg-accent/80 font-semibold text-primary ring-1 ring-primary/30"
                           : "border-border bg-background text-foreground hover:border-primary/50"
@@ -1424,7 +1424,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
             {/* Stepper horizontal clicável */}
             <nav
               aria-label="Etapas da montagem"
-              className="flex gap-1.5 overflow-x-auto border-b border-border p-3 [scrollbar-width:none]"
+              className="flex gap-1.5 overflow-x-auto border-b border-border p-3 scrollbar-none"
             >
               {steps.map((step, index) => {
                 const isActive = step.id === activeStepId;
@@ -1435,7 +1435,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                     type="button"
                     aria-current={isActive ? "step" : undefined}
                     onClick={() => goToStep(step.id)}
-                    className={`inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                       isActive
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border bg-background text-foreground hover:border-primary/60"
@@ -1530,7 +1530,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                               </span>
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <p className="max-w-[7.5rem] truncate text-xs font-semibold text-foreground">
+                                  <p className="max-w-30 truncate text-xs font-semibold text-foreground">
                                     {theme.name}
                                   </p>
                                   {selectedColors.length > 0 && (
@@ -1586,7 +1586,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                                     )}
                                   </span>
                                   <div className="min-w-0">
-                                    <p className="max-w-[8rem] truncate text-xs font-semibold text-foreground">
+                                    <p className="max-w-32 truncate text-xs font-semibold text-foreground">
                                       {theme.name}
                                     </p>
                                     <div className="mt-0.5 flex items-center gap-1">
@@ -1727,7 +1727,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                               size="sm"
                               aria-label={`Adicionar ${piece.name} ao palco`}
                               onClick={() => addPiece(piece)}
-                              className="mt-2.5 min-h-[40px] w-full text-xs"
+                              className="mt-2.5 min-h-10 w-full text-xs"
                             >
                               <Plus className="size-3.5" /> Adicionar
                             </Button>
@@ -1836,7 +1836,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                       }}
                       className="mt-1.5 h-11 bg-background disabled:opacity-50"
                     />
-                    <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                    <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
                       <input
                         type="checkbox"
                         checked={noDate}
@@ -1866,7 +1866,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                     size="xl"
                     disabled={sending || groupedSummary.length === 0}
                     onClick={() => void handleSendWhatsApp()}
-                    className="min-h-[48px] w-full whitespace-normal"
+                    className="min-h-12 w-full whitespace-normal"
                   >
                     {sending ? (
                       <>
@@ -1921,7 +1921,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                 type="button"
                 variant="outline"
                 size="sm"
-                className="min-h-[44px]"
+                className="min-h-11"
                 onClick={() => goToStep(prevStep.id)}
               >
                 <ArrowLeft className="size-4" />
@@ -1932,7 +1932,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
               <Button
                 type="button"
                 size="sm"
-                className="min-h-[44px]"
+                className="min-h-11"
                 onClick={() => goToStep(nextStep.id)}
               >
                 {nextStep.id === "revisar" ? "Revisar e Orçar" : "Próximo"} <ArrowRight className="size-4" />
@@ -1944,7 +1944,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                 size="sm"
                 disabled={sending || groupedSummary.length === 0}
                 onClick={() => void handleSendWhatsApp()}
-                className="min-h-[44px]"
+                className="min-h-11"
               >
                 {sending ? <Loader2 className="size-4 animate-spin" /> : <WhatsAppIcon className="size-4" />}
                 Enviar
