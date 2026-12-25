@@ -566,14 +566,6 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
     startY: number;
   } | null>(null);
 
-  const availableColors = useMemo(() => {
-    const present = new Set<string>();
-    for (const p of builderPieces) {
-      for (const c of p.colors) present.add(c);
-    }
-    return PIECE_COLORS.filter((c) => present.has(c.id));
-  }, [builderPieces]);
-
   useEffect(() => {
     const el = paletteScrollRef.current;
     if (!el) return;
@@ -590,7 +582,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
       window.removeEventListener("resize", update);
       ro?.disconnect();
     };
-  }, [availableColors.length]);
+  }, []);
 
   useEffect(() => {
     const el = stepperScrollRef.current;
@@ -634,7 +626,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
         }
         if (Array.isArray(parsed.selectedColors)) {
           const validColors = parsed.selectedColors.filter(
-            (c): c is string => typeof c === "string" && availableColors.some((ac) => ac.id === c),
+            (c): c is string => typeof c === "string" && PIECE_COLORS.some((ac) => ac.id === c),
           );
           if (validColors.length > 0) setSelectedColors(validColors);
         }
@@ -1009,106 +1001,104 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
     <div id="monte-seu-kit" className="w-full max-w-full pb-24 lg:pb-12">
       <div className="container-page w-full min-w-0 max-w-full pt-4 md:pt-7">
         {/* Barra Global de Paleta de Cores (sticky abaixo do topo no mobile; válida para todas as etapas 1 a 4) */}
-        {availableColors.length > 0 && (
-          <div
-            role="region"
-            aria-label="Filtrar peças por paleta de cores"
-            className="sticky top-16 z-20 mb-5 w-full min-w-0 max-w-full rounded-md border border-border bg-background/95 px-3.5 py-2.5 shadow-xs backdrop-blur-sm lg:static lg:bg-surface lg:px-4 lg:py-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <Palette className="size-4 shrink-0 text-mauve" aria-hidden="true" />
-                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-mauve">
-                  Paleta de cores
+        <div
+          role="region"
+          aria-label="Filtrar peças por paleta de cores"
+          className="sticky top-16 z-20 mb-5 w-full min-w-0 max-w-full rounded-md border border-border bg-background/95 px-3.5 py-2.5 shadow-xs backdrop-blur-sm lg:static lg:bg-surface lg:px-4 lg:py-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Palette className="size-4 shrink-0 text-mauve" aria-hidden="true" />
+              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-mauve">
+                Paleta de cores
+              </span>
+              {hasMorePaletteRight && selectedColors.length === 0 && (
+                <span className="inline-flex items-center gap-0.5 text-[0.7rem] font-medium text-muted-foreground sm:hidden">
+                  Deslize <ChevronRight className="size-3" aria-hidden="true" />
                 </span>
-                {hasMorePaletteRight && selectedColors.length === 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[0.7rem] font-medium text-muted-foreground sm:hidden">
-                    Deslize <ChevronRight className="size-3" aria-hidden="true" />
-                  </span>
-                )}
-              </div>
-              {selectedColors.length > 0 && (
-                <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-                  <span className="min-w-0 break-words text-muted-foreground">
-                    Filtrando:{" "}
-                    <strong className="font-semibold text-foreground">
-                      {selectedColors.map((id) => getPieceColorMeta(id)?.label ?? id).join(", ")}
-                    </strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedColors([])}
-                    className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-full border border-border bg-surface px-3 text-xs font-medium text-primary transition-colors hover:border-primary sm:min-h-[36px]"
-                  >
-                    Limpar
-                  </button>
-                </div>
               )}
             </div>
-
-            <div className="relative mt-2 w-full min-w-0">
-              <div
-                ref={paletteScrollRef}
-                className="flex w-full min-w-0 items-center gap-2 overflow-x-auto pb-1 pr-10 [scrollbar-width:none] sm:flex-wrap sm:pr-0"
-              >
+            {selectedColors.length > 0 && (
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                <span className="min-w-0 break-words text-muted-foreground">
+                  Filtrando:{" "}
+                  <strong className="font-semibold text-foreground">
+                    {selectedColors.map((id) => getPieceColorMeta(id)?.label ?? id).join(", ")}
+                  </strong>
+                </span>
                 <button
                   type="button"
-                  aria-pressed={selectedColors.length === 0}
                   onClick={() => setSelectedColors([])}
-                  className={`min-h-11 shrink-0 cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
-                    selectedColors.length === 0
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-surface text-foreground hover:border-primary/60"
-                  }`}
+                  className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-full border border-border bg-surface px-3 text-xs font-medium text-primary transition-colors hover:border-primary sm:min-h-[36px]"
                 >
-                  Todas
+                  Limpar
                 </button>
-
-                {availableColors.map((color) => {
-                  const active = selectedColors.includes(color.id);
-                  return (
-                    <button
-                      key={color.id}
-                      type="button"
-                      aria-label={`Filtrar por ${color.label}`}
-                      aria-pressed={active}
-                      onClick={() => toggleColorFilter(color.id)}
-                      className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-colors ${
-                        active
-                          ? "border-primary bg-accent/80 font-semibold text-primary ring-1 ring-primary/30"
-                          : "border-border bg-surface text-foreground hover:border-primary/50"
-                      }`}
-                    >
-                      <span
-                        className={`flex size-4 shrink-0 items-center justify-center rounded-full ${
-                          color.ringClass ?? "border border-black/15"
-                        }`}
-                        style={getColorSwatchStyle(color)}
-                      >
-                        {active && (
-                          <Check
-                            className={`size-3 ${color.light ? "text-foreground" : "text-white"}`}
-                            strokeWidth={3}
-                          />
-                        )}
-                      </span>
-                      <span className="whitespace-nowrap">{color.label}</span>
-                    </button>
-                  );
-                })}
               </div>
-
-              {hasMorePaletteRight && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 right-0 flex w-12 items-center justify-end bg-linear-to-l from-background via-background/85 to-transparent pr-0.5 sm:hidden"
-                >
-                  <ChevronRight className="size-4 text-mauve" />
-                </div>
-              )}
-            </div>
+            )}
           </div>
-        )}
+
+          <div className="relative mt-2 w-full min-w-0">
+            <div
+              ref={paletteScrollRef}
+              className="flex w-full min-w-0 items-center gap-2 overflow-x-auto pb-1 pr-10 [scrollbar-width:none] sm:flex-wrap sm:pr-0"
+            >
+              <button
+                type="button"
+                aria-pressed={selectedColors.length === 0}
+                onClick={() => setSelectedColors([])}
+                className={`min-h-11 shrink-0 cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
+                  selectedColors.length === 0
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-surface text-foreground hover:border-primary/60"
+                }`}
+              >
+                Todas
+              </button>
+
+              {PIECE_COLORS.map((color) => {
+                const active = selectedColors.includes(color.id);
+                return (
+                  <button
+                    key={color.id}
+                    type="button"
+                    aria-label={`Filtrar por ${color.label}`}
+                    aria-pressed={active}
+                    onClick={() => toggleColorFilter(color.id)}
+                    className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-colors ${
+                      active
+                        ? "border-primary bg-accent/80 font-semibold text-primary ring-1 ring-primary/30"
+                        : "border-border bg-surface text-foreground hover:border-primary/50"
+                    }`}
+                  >
+                    <span
+                      className={`flex size-4 shrink-0 items-center justify-center rounded-full ${
+                        color.ringClass ?? "border border-black/15"
+                      }`}
+                      style={getColorSwatchStyle(color)}
+                    >
+                      {active && (
+                        <Check
+                          className={`size-3 ${color.light ? "text-foreground" : "text-white"}`}
+                          strokeWidth={3}
+                        />
+                      )}
+                    </span>
+                    <span className="whitespace-nowrap">{color.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {hasMorePaletteRight && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 flex w-12 items-center justify-end bg-linear-to-l from-background via-background/85 to-transparent pr-0.5 sm:hidden"
+              >
+                <ChevronRight className="size-4 text-mauve" />
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* Layout Estúdio: 58% Palco à esquerda (sticky desktop) | 42% Painel de Etapas à direita */}
         <div className="grid w-full min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)] lg:items-start">

@@ -12,20 +12,21 @@ export interface PieceColorMeta {
 
 export const PIECE_COLORS: readonly PieceColorMeta[] = [
   { id: "branco", label: "Branco", hex: "#FFFFFF", ringClass: "border border-neutral-400/70", light: true },
-  { id: "bege", label: "Bege / Off-white", hex: "#E8DCC8", ringClass: "border border-neutral-400/70", light: true },
+  { id: "bege", label: "Bege", hex: "#E8DCC8", ringClass: "border border-neutral-400/70", light: true },
   { id: "madeira", label: "Madeira", hex: "#9C6B3B" },
   {
     id: "dourado",
     label: "Dourado",
-    hex: "#C89B2B",
-    swatchBackground: "linear-gradient(135deg, #F3D97A 0%, #C89B2B 60%, #9E7415 100%)",
+    hex: "#D4AF37",
+    swatchBackground: "linear-gradient(135deg, #F3D97A 0%, #D4AF37 55%, #9E7415 100%)",
     light: true,
   },
   {
     id: "prata",
     label: "Prata",
-    hex: "#B8BDC7",
-    swatchBackground: "linear-gradient(135deg, #E5E7EB 0%, #9CA3AF 100%)",
+    hex: "#C0C0C0",
+    swatchBackground: "linear-gradient(135deg, #E5E7EB 0%, #C0C0C0 55%, #9CA3AF 100%)",
+    ringClass: "border border-neutral-400/60",
     light: true,
   },
   { id: "preto", label: "Preto", hex: "#1F1F1F" },
@@ -37,8 +38,7 @@ export const PIECE_COLORS: readonly PieceColorMeta[] = [
   { id: "verde", label: "Verde", hex: "#2E7D32" },
   { id: "verde_limao", label: "Verde-limão", hex: "#84CC16", light: true },
   { id: "azul", label: "Azul", hex: "#2563EB" },
-  { id: "roxo", label: "Roxo", hex: "#7C3AED" },
-  { id: "lilas", label: "Lilás", hex: "#C4B5FD", light: true },
+  { id: "roxo", label: "Roxo / Lilás", hex: "#8B5CF6" },
 ] as const;
 
 const COLOR_MAP = new Map<string, PieceColorMeta>(PIECE_COLORS.map((c) => [c.id, c]));
@@ -74,12 +74,12 @@ const STRONG_COLOR_IDS = new Set([
   "verde_limao",
   "azul",
   "roxo",
-  "lilas",
 ]);
 
 /**
  * Sugere cores e neutralidade a partir do nome da peça (usado como sugestão leve no /admin).
- * Reconhece separadamente verde-limão/limão/lime -> verde_limao e lilás/lavanda -> lilas.
+ * Reconhece separadamente verde-limão/limão/lime -> verde_limao (sem duplicar em verde)
+ * e roxo/lilás/lavanda/violeta -> roxo.
  */
 export function inferColorsFromName(name: string): { colors: string[]; isNeutral: boolean } {
   let text = normalizeText(name);
@@ -92,9 +92,8 @@ export function inferColorsFromName(name: string): { colors: string[]; isNeutral
     }
   };
 
-  // Detecta subtons específicos primeiro e remove do texto para não duplicar na cor-pai
+  // Detecta verde-limão primeiro e remove do texto para não duplicar em verde
   addIf("verde_limao", /\b(verde[\s-]?limao|limao|lime)\b/, true);
-  addIf("lilas", /\b(lilas|lavanda)\b/, true);
 
   addIf("branco", /\b(branc[oa]s?|white|neve|perola)\b/);
   addIf("bege", /\b(bege|off[\s-]?white|creme|areia|palha|champagne|marfim|nude|cru)\b/);
@@ -109,7 +108,7 @@ export function inferColorsFromName(name: string): { colors: string[]; isNeutral
   addIf("amarelo", /\b(amarel[oa]s?|mostarda|canario)\b/);
   addIf("verde", /\b(verde|menta|tiffany|oliva|musgo|esmeralda|folhagem)\b/);
   addIf("azul", /\b(azul|marinho|celeste|turquesa|royal)\b/);
-  addIf("roxo", /\b(rox[oa]s?|violeta|purpura)\b/);
+  addIf("roxo", /\b(rox[oa]s?|lilas|lavanda|violeta|purpura)\b/);
 
   const isNeutral = NEUTRAL_NAME_PATTERN.test(normalizeText(name));
   return { colors, isNeutral };
