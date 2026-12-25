@@ -29,7 +29,7 @@ export const PIECE_COLORS: readonly PieceColorMeta[] = [
     light: true,
   },
   { id: "preto", label: "Preto", hex: "#1F1F1F" },
-  { id: "rosa", label: "Rosa", hex: "#F48FB1", light: true },
+  { id: "rosa", label: "Rosa", hex: "#E84A8A" },
   { id: "marsala", label: "Marsala", hex: "#6D213C" },
   { id: "vermelho", label: "Vermelho", hex: "#D32F2F" },
   { id: "laranja", label: "Laranja", hex: "#F97316" },

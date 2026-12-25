@@ -45,22 +45,23 @@ function MontarKitPage() {
   }, []);
 
   return (
-    <div className="min-h-dvh bg-background">
-      <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-md">
-        <div className="container-page flex h-16 items-center justify-between gap-3">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-background">
+      <header className="sticky top-0 z-40 w-full max-w-full border-b border-border bg-surface/95 backdrop-blur-md">
+        <div className="container-page flex h-16 w-full min-w-0 items-center justify-between gap-2 sm:gap-3">
           <Link
             to="/"
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 text-xs font-medium text-foreground transition-colors hover:text-primary sm:text-sm"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-primary sm:gap-1.5 sm:text-sm"
           >
-            <ArrowLeft className="size-4" />
-            <span>Voltar para a loja</span>
+            <ArrowLeft className="size-4 shrink-0" />
+            <span className="hidden xs:inline sm:inline">Voltar para a loja</span>
+            <span className="xs:hidden sm:hidden">Voltar</span>
           </Link>
 
-          <h1 className="truncate font-display text-lg font-medium text-primary sm:text-2xl">
+          <h1 className="min-w-0 truncate font-display text-base font-medium text-primary sm:text-2xl">
             Monte seu Pegue e Monte
           </h1>
 
-          <div className="shrink-0 rounded-full border border-border bg-accent/60 px-3 py-1 text-right">
+          <div className="shrink-0 rounded-full border border-border bg-accent/60 px-2.5 py-1 text-right sm:px-3">
             <span className="hidden text-[0.65rem] uppercase tracking-wider text-muted-foreground sm:inline">
               Total:{" "}
             </span>
@@ -71,7 +72,7 @@ function MontarKitPage() {
         </div>
       </header>
 
-      <main>
+      <main className="w-full min-w-0 max-w-full">
         <CustomKitBuilder
           pieces={pieces}
           themes={themes}

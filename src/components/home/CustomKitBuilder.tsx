@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
+  ChevronRight,
   Copy,
   Image as ImageIcon,
   Loader2,
@@ -553,7 +554,10 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
 
   const stageRef = useRef<HTMLDivElement>(null);
   const paletteScrollRef = useRef<HTMLDivElement>(null);
+  const stepperScrollRef = useRef<HTMLElement>(null);
+  const stepButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [hasMorePaletteRight, setHasMorePaletteRight] = useState(false);
+  const [hasMoreStepsRight, setHasMoreStepsRight] = useState(false);
   const dragRef = useRef<{
     uid: string;
     startClientX: number;
@@ -587,6 +591,29 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
       ro?.disconnect();
     };
   }, [availableColors.length]);
+
+  useEffect(() => {
+    const el = stepperScrollRef.current;
+    if (!el) return;
+    const update = () => {
+      setHasMoreStepsRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 8);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      ro?.disconnect();
+    };
+  }, [steps.length]);
+
+  useEffect(() => {
+    const btn = stepButtonRefs.current[activeStepId];
+    btn?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+  }, [activeStepId]);
 
   // Hidratação de sessionStorage (mantém a montagem se recarregar a página por engano)
   useEffect(() => {
@@ -979,25 +1006,30 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
   }
 
   return (
-    <div id="monte-seu-kit" className="pb-24 lg:pb-12">
-      <div className="container-page pt-5 md:pt-7">
-        {/* Barra Global de Paleta de Cores (válida para todas as etapas 1 a 4) */}
+    <div id="monte-seu-kit" className="w-full max-w-full pb-24 lg:pb-12">
+      <div className="container-page w-full min-w-0 max-w-full pt-4 md:pt-7">
+        {/* Barra Global de Paleta de Cores (sticky abaixo do topo no mobile; válida para todas as etapas 1 a 4) */}
         {availableColors.length > 0 && (
           <div
             role="region"
             aria-label="Filtrar peças por paleta de cores"
-            className="mb-5 rounded-md border border-border bg-surface px-4 py-3 shadow-xs"
+            className="sticky top-16 z-20 mb-5 w-full min-w-0 max-w-full rounded-md border border-border bg-background/95 px-3.5 py-2.5 shadow-xs backdrop-blur-sm lg:static lg:bg-surface lg:px-4 lg:py-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Palette className="size-4 text-mauve" aria-hidden="true" />
+              <div className="flex min-w-0 items-center gap-2">
+                <Palette className="size-4 shrink-0 text-mauve" aria-hidden="true" />
                 <span className="text-xs font-semibold uppercase tracking-[0.16em] text-mauve">
                   Paleta de cores
                 </span>
+                {hasMorePaletteRight && selectedColors.length === 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[0.7rem] font-medium text-muted-foreground sm:hidden">
+                    Deslize <ChevronRight className="size-3" aria-hidden="true" />
+                  </span>
+                )}
               </div>
               {selectedColors.length > 0 && (
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="text-muted-foreground">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                  <span className="min-w-0 break-words text-muted-foreground">
                     Filtrando:{" "}
                     <strong className="font-semibold text-foreground">
                       {selectedColors.map((id) => getPieceColorMeta(id)?.label ?? id).join(", ")}
@@ -1006,7 +1038,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                   <button
                     type="button"
                     onClick={() => setSelectedColors([])}
-                    className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+                    className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-full border border-border bg-surface px-3 text-xs font-medium text-primary transition-colors hover:border-primary sm:min-h-[36px]"
                   >
                     Limpar
                   </button>
@@ -1014,10 +1046,10 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
               )}
             </div>
 
-            <div className="relative mt-2.5">
+            <div className="relative mt-2 w-full min-w-0">
               <div
                 ref={paletteScrollRef}
-                className="flex items-center gap-2 overflow-x-auto pb-1 pr-6 scrollbar-none sm:flex-wrap sm:pr-0"
+                className="flex w-full min-w-0 items-center gap-2 overflow-x-auto pb-1 pr-10 [scrollbar-width:none] sm:flex-wrap sm:pr-0"
               >
                 <button
                   type="button"
@@ -1026,7 +1058,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                   className={`min-h-11 shrink-0 cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
                     selectedColors.length === 0
                       ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-background text-foreground hover:border-primary/60"
+                      : "border-border bg-surface text-foreground hover:border-primary/60"
                   }`}
                 >
                   Todas
@@ -1044,7 +1076,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                       className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-colors ${
                         active
                           ? "border-primary bg-accent/80 font-semibold text-primary ring-1 ring-primary/30"
-                          : "border-border bg-background text-foreground hover:border-primary/50"
+                          : "border-border bg-surface text-foreground hover:border-primary/50"
                       }`}
                     >
                       <span
@@ -1069,17 +1101,19 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
               {hasMorePaletteRight && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface to-transparent sm:hidden"
-                />
+                  className="pointer-events-none absolute inset-y-0 right-0 flex w-12 items-center justify-end bg-linear-to-l from-background via-background/85 to-transparent pr-0.5 sm:hidden"
+                >
+                  <ChevronRight className="size-4 text-mauve" />
+                </div>
               )}
             </div>
           </div>
         )}
 
         {/* Layout Estúdio: 58% Palco à esquerda (sticky desktop) | 42% Painel de Etapas à direita */}
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)] lg:items-start">
+        <div className="grid w-full min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)] lg:items-start">
           {/* COLUNA ESQUERDA — PALCO INTERATIVO */}
-          <div className="lg:sticky lg:top-20">
+          <div className="min-w-0 max-w-full lg:sticky lg:top-20">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-mauve">
                 Palco de montagem (arraste as peças)
@@ -1182,13 +1216,13 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
               )}
 
               {stageItems.length === 0 && (
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
                   <Sparkles className="size-8 text-mauve/70" />
-                  <p className="mt-3 font-display text-2xl text-primary">Seu palco está pronto</p>
-                  <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                  <p className="mt-3 break-words font-display text-2xl text-primary">Seu palco está pronto</p>
+                  <p className="mt-1 max-w-full break-words text-xs leading-relaxed text-muted-foreground sm:max-w-sm">
                     <span className="hidden md:inline">Clique</span>
-                    <span className="md:hidden">Toque</span> em “+ Adicionar” nas etapas ao lado para montar seu Pegue
-                    e Monte. Depois, arraste cada peça livremente ou use os layouts prontos.
+                    <span className="md:hidden">Toque</span> em “+ Adicionar” nas etapas abaixo para montar seu kit.
+                    Depois, arraste cada peça livremente ou use os layouts prontos.
                   </p>
                 </div>
               )}
@@ -1267,11 +1301,11 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
             {offPaletteStageItems.length > 0 && (
               <div
                 role="status"
-                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300/70 bg-amber-50/80 px-3.5 py-2.5 text-xs text-foreground"
+                className="mt-3 w-full min-w-0 overflow-hidden rounded-md border border-amber-300/80 bg-amber-50/90 p-3 text-xs text-foreground"
               >
-                <div className="flex items-start gap-2">
+                <div className="flex min-w-0 items-start gap-2">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
-                  <span>
+                  <p className="min-w-0 break-words leading-relaxed">
                     {offPaletteStageItems.length === 1
                       ? "1 peça no palco está fora da paleta selecionada"
                       : `${offPaletteStageItems.length} peças no palco estão fora da paleta selecionada`}{" "}
@@ -1280,23 +1314,27 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                       .slice(0, 3)
                       .join(", ")}
                     {new Set(offPaletteStageItems.map((e) => e.piece.name)).size > 3 ? "…" : ""}).
-                  </span>
+                  </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
+                <div className="mt-2.5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setSelectedColors([])}
-                    className="cursor-pointer font-semibold text-primary underline-offset-4 hover:underline"
+                    className="min-h-11 w-full whitespace-normal bg-surface px-3 py-2 text-xs font-medium sm:w-auto sm:text-sm"
                   >
                     Ver todas as cores
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="destructive"
+                    size="sm"
                     onClick={removeOffPaletteItems}
-                    className="cursor-pointer font-semibold text-destructive underline-offset-4 hover:underline"
+                    className="min-h-11 w-full whitespace-normal px-3 py-2 text-xs font-medium sm:w-auto sm:text-sm"
                   >
                     Remover do palco
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -1420,57 +1458,71 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
           </div>
 
           {/* COLUNA DIREITA — PAINEL PASSO A PASSO */}
-          <div className="flex flex-col rounded-md border border-border bg-surface shadow-xs">
-            {/* Stepper horizontal clicável */}
-            <nav
-              aria-label="Etapas da montagem"
-              className="flex gap-1.5 overflow-x-auto border-b border-border p-3 scrollbar-none"
-            >
-              {steps.map((step, index) => {
-                const isActive = step.id === activeStepId;
-                const count = step.id === "revisar" ? stageItems.length : stepCounts[step.id];
-                return (
-                  <button
-                    key={step.id}
-                    type="button"
-                    aria-current={isActive ? "step" : undefined}
-                    onClick={() => goToStep(step.id)}
-                    className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                      isActive
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-background text-foreground hover:border-primary/60"
-                    }`}
-                  >
-                    <span
-                      className={`flex size-4 items-center justify-center rounded-full text-[0.65rem] font-semibold ${
-                        isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-accent text-primary"
+          <div className="flex min-w-0 max-w-full flex-col rounded-md border border-border bg-surface shadow-xs">
+            {/* Stepper horizontal clicável com fade e auto-scroll */}
+            <div className="relative w-full min-w-0 border-b border-border">
+              <nav
+                ref={stepperScrollRef}
+                aria-label="Etapas da montagem"
+                className="flex w-full min-w-0 gap-1.5 overflow-x-auto p-2.5 pr-8 [scrollbar-width:none] sm:p-3 sm:pr-3"
+              >
+                {steps.map((step, index) => {
+                  const isActive = step.id === activeStepId;
+                  const count = step.id === "revisar" ? stageItems.length : stepCounts[step.id];
+                  return (
+                    <button
+                      key={step.id}
+                      ref={(el) => {
+                        stepButtonRefs.current[step.id] = el;
+                      }}
+                      type="button"
+                      aria-current={isActive ? "step" : undefined}
+                      onClick={() => goToStep(step.id)}
+                      className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        isActive
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-background text-foreground hover:border-primary/60"
                       }`}
                     >
-                      {index + 1}
-                    </span>
-                    <span>{step.shortLabel}</span>
-                    {count > 0 && (
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums ${
+                        className={`flex size-4 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-semibold ${
                           isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-accent text-primary"
                         }`}
                       >
-                        {count}
+                        {index + 1}
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
+                      <span className="whitespace-nowrap">{step.shortLabel}</span>
+                      {count > 0 && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums ${
+                            isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-accent text-primary"
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+              {hasMoreStepsRight && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-end bg-linear-to-l from-surface via-surface/85 to-transparent pr-1"
+                >
+                  <ChevronRight className="size-4 text-mauve" />
+                </div>
+              )}
+            </div>
 
             {/* Conteúdo da etapa com rolagem interna no desktop */}
-            <div className="p-4 sm:p-5 lg:max-h-[60vh] lg:overflow-y-auto">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="font-display text-2xl text-primary">
+            <div className="min-w-0 max-w-full p-3.5 sm:p-5 lg:max-h-[60vh] lg:overflow-y-auto">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="break-words font-display text-2xl text-primary">
                   {currentStepIndex + 1}. {currentStep.title}
                 </h2>
                 {activeStepId !== "revisar" && (
-                  <span className="text-xs text-muted-foreground">
+                  <span className="shrink-0 text-xs font-medium text-muted-foreground">
                     {filteredStepPieces.length} {filteredStepPieces.length === 1 ? "opção" : "opções"}
                   </span>
                 )}
@@ -1667,11 +1719,17 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                       </p>
                       {selectedColors.length > 0 && (
                         <div className="flex flex-wrap justify-center gap-2">
-                          <Button type="button" size="sm" onClick={() => setSelectedColors([])}>
+                          <Button type="button" size="sm" className="min-h-11" onClick={() => setSelectedColors([])}>
                             Ver todas as cores
                           </Button>
                           {nextStep && (
-                            <Button type="button" variant="outline" size="sm" onClick={() => goToStep(nextStep.id)}>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="min-h-11"
+                              onClick={() => goToStep(nextStep.id)}
+                            >
                               Ir para {nextStep.shortLabel} <ArrowRight className="size-3.5" />
                             </Button>
                           )}
@@ -1679,13 +1737,13 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                       )}
                     </div>
                   ) : (
-                    <ul className="mt-4 grid grid-cols-2 gap-3">
+                    <ul className="mt-4 grid w-full min-w-0 grid-cols-2 gap-2.5 sm:gap-3">
                       {filteredStepPieces.map((piece) => {
                         const qty = pieceCounts.get(piece.id) ?? 0;
                         return (
                           <li
                             key={piece.id}
-                            className={`relative flex flex-col justify-between rounded-md border p-2.5 transition-colors ${
+                            className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-md border p-2.5 transition-colors ${
                               qty > 0 ? "border-primary/70 bg-accent/25" : "border-border bg-background/60"
                             }`}
                           >
@@ -1694,7 +1752,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                                 {qty}
                               </span>
                             )}
-                            <div>
+                            <div className="min-w-0">
                               <div className="flex aspect-square items-center justify-center overflow-hidden rounded-sm bg-surface p-2">
                                 {piece.image_url ? (
                                   <img
@@ -1707,15 +1765,15 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                                   <ShapePreviewIcon shape={piece.piece_shape} />
                                 )}
                               </div>
-                              <p className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-foreground">
+                              <p className="mt-2 line-clamp-2 break-words text-xs font-semibold leading-snug text-foreground">
                                 {piece.name}
                               </p>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1">
                                 <p className="text-xs font-medium text-primary">
                                   {formatPrice(piece.unit_price)}
                                 </p>
                                 {isPieceEffectivelyNeutral(piece) && (
-                                  <span className="rounded-full bg-accent px-1.5 py-0.5 text-[0.6rem] font-medium text-primary">
+                                  <span className="max-w-full truncate rounded-full bg-accent px-1.5 py-0.5 text-[0.6rem] font-medium text-primary">
                                     Combina com tudo
                                   </span>
                                 )}
@@ -1727,9 +1785,9 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                               size="sm"
                               aria-label={`Adicionar ${piece.name} ao palco`}
                               onClick={() => addPiece(piece)}
-                              className="mt-2.5 min-h-10 w-full text-xs"
+                              className="mt-2.5 min-h-11 w-full text-xs md:min-h-10"
                             >
-                              <Plus className="size-3.5" /> Adicionar
+                              <Plus className="size-3.5 shrink-0" /> Adicionar
                             </Button>
                           </li>
                         );
@@ -1907,35 +1965,46 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
       </div>
 
       {/* Barra inferior fixa no Mobile */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-md lg:hidden">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[0.65rem] uppercase tracking-[0.14em] text-muted-foreground">
+      <div className="fixed inset-x-0 bottom-0 z-30 w-full max-w-full border-t border-border bg-surface/95 px-3 py-2.5 backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-2">
+          <div className="min-w-0 shrink">
+            <p className="truncate text-[0.65rem] uppercase tracking-[0.12em] text-muted-foreground">
               Total ({stageItems.length} {stageItems.length === 1 ? "peça" : "peças"})
             </p>
-            <p className="font-display text-xl font-semibold text-primary">{formatPrice(grandTotal)}</p>
+            <p className="truncate font-display text-xl font-semibold tabular-nums text-primary">
+              {formatPrice(grandTotal)}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             {prevStep && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="min-h-11"
+                aria-label={`Voltar para ${prevStep.shortLabel}`}
+                className="min-h-11 shrink-0 whitespace-nowrap px-3"
                 onClick={() => goToStep(prevStep.id)}
               >
-                <ArrowLeft className="size-4" />
-                <span className="sr-only sm:not-sr-only">Anterior</span>
+                <ArrowLeft className="size-4 shrink-0" />
+                <span className="hidden sm:inline">Anterior</span>
               </Button>
             )}
             {nextStep ? (
               <Button
                 type="button"
                 size="sm"
-                className="min-h-11"
+                className="min-h-11 shrink-0 whitespace-nowrap px-3.5"
                 onClick={() => goToStep(nextStep.id)}
               >
-                {nextStep.id === "revisar" ? "Revisar e Orçar" : "Próximo"} <ArrowRight className="size-4" />
+                {nextStep.id === "revisar" ? (
+                  <>
+                    <span className="sm:hidden">Revisar</span>
+                    <span className="hidden sm:inline">Revisar e Orçar</span>
+                  </>
+                ) : (
+                  "Próximo"
+                )}{" "}
+                <ArrowRight className="size-4 shrink-0" />
               </Button>
             ) : (
               <Button
@@ -1944,7 +2013,7 @@ export function CustomKitBuilder({ pieces, themes, settings, phone, onSummaryCha
                 size="sm"
                 disabled={sending || groupedSummary.length === 0}
                 onClick={() => void handleSendWhatsApp()}
-                className="min-h-11"
+                className="min-h-11 shrink-0 whitespace-nowrap px-3.5"
               >
                 {sending ? <Loader2 className="size-4 animate-spin" /> : <WhatsAppIcon className="size-4" />}
                 Enviar
